@@ -1,2 +1,29 @@
-# ipa_app
-随身工具 iOS 版：蓝牙扫描 / 设备档案 / 视频转 GIF / 节日日历（SwiftUI，GitHub Actions 出未签名 IPA）
+# 随身工具（iOS）
+
+SwiftUI 单 target 工程，四个功能全部本地运行、不联网：
+
+- **蓝牙扫描**：CoreBluetooth 实时列表、信号条、距离估算、设备类型猜测、搜索与排序
+- **设备档案**：命名 / 备注 / 类型 / 星标，本地持久化（UserDefaults + JSON），可导出
+- **视频转 GIF**：相册选视频、拖选截取区间、调帧率与宽度，ImageIO 直出 GIF，可分享或存相册
+- **节日日历**：公历 + 农历节日（农历用 Foundation `Calendar(identifier: .chinese)` 推算，无第三方库）
+
+> 本项目**不含任何 Wi‑Fi 功能**，也**不含自签 / 签名助手**相关代码。
+
+## 构建
+
+CI（GitHub Actions，macOS runner）自动执行：
+
+```bash
+brew install xcodegen
+xcodegen generate
+xcodebuild -project ToolBox.xcodeproj -scheme ToolBox -configuration Release -sdk iphoneos \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+```
+
+产物 `ToolBox.ipa` 上传到 Actions artifacts，并挂到 Release `latest`。
+
+Bundle ID：`com.ouerjia.toolbox`　最低系统：iOS 16　App 名：随身工具
+
+## 关于安装
+
+这是**未签名 ipa**。iPhone 直接安装未签名包不可行，需要自备证书重签（p12 + 描述文件），或用 Mac + Xcode 直签。
