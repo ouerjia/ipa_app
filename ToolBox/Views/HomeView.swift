@@ -92,7 +92,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("扫描文档做 PDF")
+                        Text("文档扫描")
                             .font(.system(size: 21, weight: .bold))
                             .foregroundStyle(.white)
                         Text("自动找边、透视拉正、四档滤镜，直接出文件")

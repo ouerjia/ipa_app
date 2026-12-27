@@ -161,6 +161,30 @@ const visible = (id) => !$(id).classList.contains('hidden');
   await sleep(30);
   ok('删除后列表回空态', doc.querySelectorAll('.card').length === 0 && visible('empty'));
 
+  // ---- 页库存档与还原 ----
+  ok('新页已写入存档（含原图与参数）',
+    messages.some((m) => m.type === 'persist' && !!m.source && !!m.settings));
+  ok('删页已通知原生层', messages.some((m) => m.type === 'delete'));
+  ok('页序已同步', messages.some((m) => m.type === 'order'));
+
+  window.__scanRestore({
+    id: 'pRestore1',
+    order: 0,
+    settings: JSON.stringify({
+      corners: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }],
+      filter: 'gray',
+      adjust: { contrast: 20 },
+      turns: 1,
+      flipped: false
+    }),
+    source: 'data:image/jpeg;base64,AAAA'
+  });
+  await sleep(80);
+  ok('存档页带回来了', doc.querySelectorAll('.card').length === 1, 'cards=' + doc.querySelectorAll('.card').length);
+  ok('存档页参数还原（灰度 + 右转标记）',
+    (doc.querySelector('.card .tag') || {}).textContent === '灰度 ↻',
+    (doc.querySelector('.card .tag') || {}).textContent);
+
   console.log(fails ? 'FAILED ' + fails : 'ALL GREEN');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error('EXCEPTION', e); process.exit(1); });

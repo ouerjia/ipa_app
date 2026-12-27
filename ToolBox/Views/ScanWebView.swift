@@ -3,8 +3,9 @@ import UIKit
 import WebKit
 
 /// 扫描编辑器宿主：界面与图像处理全部由 Scanner.html 里的 JS 完成，
-/// Swift 只负责装容器、接导出事件、出 PDF。
+/// Swift 负责装容器、把页库存到沙盒（ScanStore）、接导出并出 PDF。
 struct ScanWebView: UIViewRepresentable {
+    var store: ScanStore
     var onExport: ([UIImage], String) -> Void
     var onToast: (String) -> Void
 
@@ -12,7 +13,6 @@ struct ScanWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "scan")
         config.allowsInlineMediaPlayback = true
-        config.suppressesIncrementalRendering = false
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -20,6 +20,7 @@ struct ScanWebView: UIViewRepresentable {
         web.scrollView.bounces = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsBackForwardNavigationGestures = false
+        web.navigationDelegate = context.coordinator
 
         if let url = Self.scannerURL() {
             web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -39,13 +40,38 @@ struct ScanWebView: UIViewRepresentable {
         return Bundle.main.url(forResource: "Scanner", withExtension: "html", subdirectory: "ToolBox")
     }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         private let parent: ScanWebView
         weak var webView: WKWebView?
 
         init(_ parent: ScanWebView) {
             self.parent = parent
         }
+
+        // MARK: 页面加载完成后回灌存档
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            restore(into: webView)
+        }
+
+        private func restore(into webView: WKWebView) {
+            let pages = parent.store.storedPages()
+            guard !pages.isEmpty else { return }
+            for (index, page) in pages.enumerated() {
+                guard let data = try? Data(contentsOf: page.url) else { continue }
+                let payload: [String: Any] = [
+                    "id": page.id,
+                    "order": index,
+                    "settings": page.settings,
+                    "source": "data:image/jpeg;base64," + data.base64EncodedString()
+                ]
+                guard let json = try? JSONSerialization.data(withJSONObject: payload),
+                      let text = String(data: json, encoding: .utf8) else { continue }
+                webView.evaluateJavaScript("window.__scanRestore(\(text))", completionHandler: nil)
+            }
+        }
+
+        // MARK: 来自网页的消息
 
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
@@ -62,6 +88,20 @@ struct ScanWebView: UIViewRepresentable {
                     return
                 }
                 parent.onExport(images, name)
+
+            case "persist":
+                guard let id = body["id"] as? String,
+                      let settings = body["settings"] as? String else { return }
+                let image = (body["source"] as? String).flatMap { decode($0) }
+                parent.store.save(id: id,
+                                  settings: settings,
+                                  imageData: image?.jpegData(compressionQuality: 0.86))
+
+            case "delete":
+                if let id = body["id"] as? String { parent.store.delete(id: id) }
+
+            case "order":
+                if let ids = body["ids"] as? [String] { parent.store.reorder(ids: ids) }
 
             case "toast":
                 parent.onToast(body["text"] as? String ?? "")

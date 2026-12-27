@@ -12,9 +12,17 @@ struct ScanDocView: View {
     @State private var tip: String?
     @State private var errorText: String?
     @State private var lastImages: [UIImage] = []
+    private let store = ScanStore.shared
+
+    private var exportBinding: Binding<ExportTarget?> {
+        Binding(
+            get: { exportURL.map { ExportTarget(url: $0) } },
+            set: { exportURL = $0?.url }
+        )
+    }
 
     var body: some View {
-        ScanWebView(onExport: handleExport, onToast: showTip)
+        ScanWebView(store: store, onExport: handleExport, onToast: showTip)
             .ignoresSafeArea(.container, edges: .bottom)
             .background(T.page)
             .navigationTitle("")
@@ -22,12 +30,6 @@ struct ScanDocView: View {
             .overlay(alignment: .bottom) { toastBar }
             .overlay { busyOverlay }
             .sheet(isPresented: $showResult) { resultSheet }
-            .sheet(item: Binding(
-                get: { exportURL.map { ExportTarget(url: $0) } },
-                set: { exportURL = $0?.url }
-            )) { target in
-                DocumentExporter(url: target.url).ignoresSafeArea()
-            }
     }
 
     // MARK: 轻提示
@@ -202,6 +204,9 @@ struct ScanDocView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("关闭") { showResult = false }
                 }
+            }
+            .sheet(item: exportBinding) { target in
+                DocumentExporter(url: target.url).ignoresSafeArea()
             }
         }
     }

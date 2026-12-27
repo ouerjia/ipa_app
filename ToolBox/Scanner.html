@@ -450,6 +450,91 @@
     ];
   }
 
+  /* ---------- 页库存档（交给原生层落盘，下次进来自动带回） ---------- */
+
+  var settingsTimers = {};
+
+  function pageSettings(page) {
+    return JSON.stringify({
+      corners: page.corners,
+      filter: page.filter,
+      adjust: page.adjust,
+      turns: page.turns,
+      flipped: page.flipped
+    });
+  }
+
+  function persistPage(page, withSource) {
+    if (!page || !page.id) return;
+    var payload = { id: page.id, settings: pageSettings(page) };
+    if (withSource && page.sourceData) payload.source = page.sourceData;
+    post('persist', payload);
+  }
+
+  function persistSoon(page) {
+    if (!page || !page.id) return;
+    clearTimeout(settingsTimers[page.id]);
+    settingsTimers[page.id] = setTimeout(function () {
+      persistPage(page, false);
+    }, 320);
+  }
+
+  function persistOrder() {
+    post('order', {
+      ids: state.pages.map(function (p) { return p.id; }).filter(Boolean)
+    });
+  }
+
+  function sourceDataURL(img) {
+    var max = 1800;
+    var w0 = img.naturalWidth || img.width;
+    var h0 = img.naturalHeight || img.height;
+    var k = Math.min(1, max / Math.max(w0, h0));
+    var c = newCanvas(w0 * k, h0 * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+
+  function newPageId() {
+    return 'p' + Date.now().toString(36) + (++state.seq).toString(36);
+  }
+
+  /* 原生层加载完网页后，用这个函数把存档逐页灌回来 */
+  window.__scanRestore = function (payload) {
+    if (!payload || !payload.source) return;
+    var img = new Image();
+    img.onload = function () {
+      var saved = {};
+      try { saved = JSON.parse(payload.settings || '{}') || {}; } catch (e) { saved = {}; }
+      var corners = (saved.corners && saved.corners.length === 4)
+        ? saved.corners.map(function (p) { return { x: Number(p.x) || 0, y: Number(p.y) || 0 }; })
+        : insetCorners();
+      var adjust = Object.assign({}, DEFAULT_ADJUST);
+      var savedAdjust = saved.adjust || {};
+      Object.keys(savedAdjust).forEach(function (key) {
+        if (typeof adjust[key] === 'number' && typeof savedAdjust[key] === 'number') {
+          adjust[key] = savedAdjust[key];
+        }
+      });
+      var page = {
+        id: payload.id || newPageId(),
+        img: img,
+        sourceData: payload.source,
+        corners: corners,
+        filter: FILTER_LABEL[saved.filter] ? saved.filter : 'enhance',
+        adjust: adjust,
+        turns: ((Number(saved.turns) || 0) % 4 + 4) % 4,
+        flipped: !!saved.flipped,
+        result: null,
+        thumb: null
+      };
+      var order = typeof payload.order === 'number' ? payload.order : state.pages.length;
+      state.pages.splice(Math.min(order, state.pages.length), 0, page);
+      refreshList();
+    };
+    img.src = payload.source;
+  };
+
   /* 透视拉正：从四角映射回矩形，双线性取样 */
   function warp(img, corners, outMax) {
     var sw = img.naturalWidth || img.width;
@@ -679,7 +764,7 @@
     var page = state.pages[index];
     var items = [
       { text: '调整四角与微调', action: function () { openEditor(index); } },
-      { text: '顺时针 90°', action: function () { page.turns = (page.turns + 1) % 4; page.result = null; makeThumb(page); refreshList(); } },
+      { text: '顺时针 90°', action: function () { page.turns = (page.turns + 1) % 4; page.result = null; makeThumb(page); refreshList(); persistSoon(page); } },
       { text: '移到第 1 位', action: function () { move(index, 0); }, skip: index === 0 },
       { text: '删除这页', action: function () { deletePage(index); }, danger: true }
     ];
@@ -691,11 +776,15 @@
     var item = state.pages.splice(from, 1)[0];
     state.pages.splice(to, 0, item);
     refreshList();
+    persistOrder();
   }
 
   function deletePage(index) {
+    var page = state.pages[index];
     state.pages.splice(index, 1);
     refreshList();
+    if (page && page.id) post('delete', { id: page.id });
+    persistOrder();
   }
 
   function showSheet(items) {
@@ -993,7 +1082,7 @@
         try {
           var corners = detectCorners(img);
           var page = {
-            id: ++state.seq,
+            id: newPageId(),
             img: img,
             corners: corners,
             filter: 'enhance',
@@ -1004,6 +1093,10 @@
             thumb: null
           };
           state.pages.push(page);
+          try {
+            page.sourceData = sourceDataURL(img);
+            persistPage(page, true);
+          } catch (e) { /* 存档失败不影响本次编辑 */ }
         } catch (e) { /* skip */ }
         pending--;
         if (pending <= 0) { setBusy(null); refreshList(); }
@@ -1036,6 +1129,7 @@
         page.result = null;
         syncControls();
         requestPreview();
+        persistSoon(page);
       });
     }
 
@@ -1048,6 +1142,7 @@
       page.result = null;
       syncControls();
       requestPreview();
+      persistSoon(page);
     });
 
     $('cropBtn').addEventListener('click', openCrop);
@@ -1055,7 +1150,7 @@
     $('cropDone').addEventListener('click', function () {
       var had = crop && crop.page;
       closeCrop(true);
-      if (had) { buildThumbSoon(had); }
+      if (had) { buildThumbSoon(had); persistSoon(had); }
     });
 
     $('applyPageBtn').addEventListener('click', function () {
@@ -1094,6 +1189,7 @@
         target.flipped = style.flipped;
         target.result = null;
         target.thumb = null;
+        persistSoon(target);
         i++;
         setTimeout(step, 10);
       })();
@@ -1109,6 +1205,7 @@
       page.result = null;
       syncControls();
       requestPreview();
+      persistSoon(page);
       toast('已重置');
     });
 
@@ -1138,6 +1235,7 @@
     page.result = null;
     syncControls();
     requestPreview();
+    persistSoon(page);
   }
 
   function buildSliders() {
@@ -1163,6 +1261,7 @@
         page.result = null;
         syncControls();
         requestPreview();
+        persistSoon(page);
       });
       head.appendChild(name);
       head.appendChild(value);
@@ -1182,6 +1281,7 @@
         page.result = null;
         value.textContent = input.value;
         requestPreview();
+        persistSoon(page);
       });
 
       row.appendChild(head);
