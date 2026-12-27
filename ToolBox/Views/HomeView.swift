@@ -147,24 +147,30 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
-    // 工具条：三格等宽，信息量比 2×2 网格更轻
+    // 工具区：2×2 紧凑格子，四项权重一致但不抢主行动
     private var toolStrip: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel("工具")
 
-            HStack(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                                GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 NavigationLink { ProfilesView() } label: {
-                    CompactTile(emoji: "🗂️", title: "档案", caption: "本地记录", tint: T.purple)
+                    CompactTile(emoji: "🗂️", title: "设备档案", caption: "本地记录与导出", tint: T.purple)
                 }
                 .buttonStyle(.plain)
 
                 NavigationLink { GifView() } label: {
-                    CompactTile(emoji: "🎞️", title: "转 GIF", caption: "视频截段", tint: T.orange)
+                    CompactTile(emoji: "🎞️", title: "视频转 GIF", caption: "截段 · 调帧率", tint: T.orange)
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink { PdfView() } label: {
+                    CompactTile(emoji: "📄", title: "图片转 PDF", caption: "排序 · 旋转 · 重命名", tint: T.accent)
                 }
                 .buttonStyle(.plain)
 
                 NavigationLink { HolidayView() } label: {
-                    CompactTile(emoji: "📅", title: "节日", caption: nextFestival?.name ?? "全年",
+                    CompactTile(emoji: "📅", title: "节日日历", caption: nextFestival.map { "下一个 \($0.name)" } ?? "全年节日",
                                 tint: T.strong)
                 }
                 .buttonStyle(.plain)

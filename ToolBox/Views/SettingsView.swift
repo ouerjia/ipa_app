@@ -63,9 +63,9 @@ struct SettingsView: View {
                 HStack {
                     Text("版本")
                     Spacer()
-                    Text("1.2 (4)").foregroundStyle(.secondary)
+                    Text("1.3 (5)").foregroundStyle(.secondary)
                 }
-                Text("随身工具 · 蓝牙扫描 / 设备档案 / 视频转 GIF / 节日日历")
+                Text("随身工具 · 蓝牙扫描 / 设备档案 / 视频转 GIF / 图片转 PDF / 节日日历")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             } footer: {

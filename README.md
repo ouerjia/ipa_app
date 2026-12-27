@@ -1,10 +1,11 @@
 # 随身工具（iOS）
 
-SwiftUI 单 target 工程，四个功能全部本地运行、不联网：
+SwiftUI 单 target 工程，五个功能全部本地运行、不联网：
 
 - **蓝牙扫描**：CoreBluetooth 实时列表、信号条、距离估算、设备类型猜测、搜索与排序
 - **设备档案**：命名 / 备注 / 类型 / 星标，本地持久化（UserDefaults + JSON），可导出
 - **视频转 GIF**：相册选视频、拖选截取区间、调帧率与宽度，ImageIO 直出 GIF，可分享或存相册
+- **图片转 PDF**：多选照片合成 PDF，逐页排序、旋转 / 翻转校正、A4 竖横或原图比例、边距与压缩质量可调，PDFKit 预览，支持重命名、分享、存到「文件」
 - **节日日历**：公历 + 农历节日（农历用 Foundation `Calendar(identifier: .chinese)` 推算，无第三方库）
 
 > 本项目**不含任何 Wi‑Fi 功能**，也**不含自签 / 签名助手**相关代码。
@@ -22,7 +23,7 @@ xcodebuild -project ToolBox.xcodeproj -scheme ToolBox -configuration Release -sd
 
 产物 `ToolBox.ipa` 上传到 Actions artifacts，并挂到 Release `latest`。
 
-Bundle ID：`com.ouerjia.toolbox`　最低系统：iOS 16　App 名：随身工具
+Bundle ID：`com.ouerjia.toolbox`　最低系统：iOS 17　App 名：随身工具
 
 ## 关于安装
 
