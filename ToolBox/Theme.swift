@@ -167,3 +167,21 @@ struct SignalBars: View {
         .frame(height: 16, alignment: .bottom)
     }
 }
+
+struct MiniAction: View {
+    let title: String
+    var filled: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(filled ? Color.white : T.accent)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(filled ? T.accent : T.accent.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
