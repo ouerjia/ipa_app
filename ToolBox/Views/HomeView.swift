@@ -12,16 +12,11 @@ enum M {
 }
 
 struct HomeView: View {
-    @EnvironmentObject private var profiles: ProfileStore
     @EnvironmentObject private var settings: SettingsStore
     @State private var showSettings = false
 
     private var nextFestival: Festival? {
         Holidays.upcoming(from: Date(), count: 1).first
-    }
-
-    private var recent: [Profile] {
-        Array(profiles.items.prefix(3))
     }
 
     var body: some View {
@@ -30,29 +25,6 @@ struct HomeView: View {
                 header
                 heroCTA
                 toolStrip
-
-                if !recent.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel("最近记录", trailing: "共 \(profiles.items.count) 台")
-                        Card(padding: 0) {
-                            VStack(spacing: 0) {
-                                ForEach(Array(recent.enumerated()), id: \.element.id) { index, profile in
-                                    NavigationLink {
-                                        DeviceView(address: profile.address,
-                                                   name: profile.title,
-                                                   kind: DeviceKind.from(profile.kind))
-                                    } label: {
-                                        RecentRow(profile: profile)
-                                    }
-                                    .buttonStyle(.plain)
-                                    if index < recent.count - 1 {
-                                        Divider().padding(.leading, 62)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
 
                 if let festival = nextFestival {
                     VStack(alignment: .leading, spacing: 10) {
@@ -64,7 +36,7 @@ struct HomeView: View {
                     }
                 }
 
-                Text("蓝牙扫描、设备档案、视频转 GIF、节日日历，全部在本机完成，不联网。")
+                Text("证件扫描、图片转 PDF、视频转 GIF、Python 速查、节日日历，全部在本机完成，不联网。")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 2)
@@ -92,7 +64,7 @@ struct HomeView: View {
         }
     }
 
-    // 页头：问候语小字 + 主标题，右侧不再放重复入口
+    // 页头：问候语小字 + 主标题
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(greeting + "，今天")
@@ -114,16 +86,16 @@ struct HomeView: View {
         return "晚上好"
     }
 
-    // 主行动：一张通栏卡片，左文右箭头，下方带两个统计
+    // 主行动：证件扫描，通栏卡片 + 两个统计
     private var heroCTA: some View {
-        NavigationLink { ScanView() } label: {
+        NavigationLink { ScanDocView() } label: {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("扫描周边蓝牙")
+                        Text("扫描文档做 PDF")
                             .font(.system(size: 21, weight: .bold))
                             .foregroundStyle(.white)
-                        Text("看信号、认类型、读服务，一键归档")
+                        Text("自动找边、透视拉正、四档滤镜，直接出文件")
                             .font(.system(size: 12))
                             .foregroundStyle(.white.opacity(0.8))
                     }
@@ -136,11 +108,11 @@ struct HomeView: View {
                 }
 
                 HStack(spacing: 18) {
-                    StatChip(value: "\(profiles.items.count)", unit: "台已归档")
+                    StatChip(value: "5", unit: "个工具")
                     Rectangle()
                         .fill(.white.opacity(0.22))
                         .frame(width: 1, height: 22)
-                    StatChip(value: "\(profiles.items.filter { $0.favorite }.count)", unit: "台星标")
+                    StatChip(value: "0", unit: "次上传")
                     Spacer()
                 }
             }
@@ -150,30 +122,20 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
-    // 工具区：2×2 紧凑格子，四项权重一致但不抢主行动
+    // 工具区：2×2 紧凑格子
     private var toolStrip: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel("工具")
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
                                 GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                NavigationLink { ProfilesView() } label: {
-                    CompactTile(emoji: "🗂️", title: "设备档案", caption: "本地记录与导出", tint: T.purple)
-                }
-                .buttonStyle(.plain)
-
-                NavigationLink { GifView() } label: {
-                    CompactTile(emoji: "🎞️", title: "视频转 GIF", caption: "截段 · 调帧率", tint: T.orange)
-                }
-                .buttonStyle(.plain)
-
                 NavigationLink { PdfView() } label: {
                     CompactTile(emoji: "📄", title: "图片转 PDF", caption: "排序 · 旋转 · 重命名", tint: T.accent)
                 }
                 .buttonStyle(.plain)
 
-                NavigationLink { ScanDocView() } label: {
-                    CompactTile(emoji: "🧾", title: "证件扫描", caption: "拉正 · 滤镜 · 出 PDF", tint: T.strong)
+                NavigationLink { GifView() } label: {
+                    CompactTile(emoji: "🎞️", title: "视频转 GIF", caption: "截段 · 调帧率", tint: T.orange)
                 }
                 .buttonStyle(.plain)
 
@@ -237,39 +199,6 @@ struct CompactTile: View {
     }
 }
 
-struct RecentRow: View {
-    let profile: Profile
-
-    var body: some View {
-        HStack(spacing: 12) {
-            EmojiBadge(DeviceKind.from(profile.kind).emoji, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(profile.title)
-                        .font(.system(size: 14, weight: .medium))
-                        .lineLimit(1)
-                    if profile.favorite {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(T.fair)
-                    }
-                }
-                Text("\(DeviceKind.from(profile.kind).label) · \(shortAddress(profile.address))")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: M.rowHeight)
-        .contentShape(Rectangle())
-    }
-}
-
 struct FestivalCard: View {
     let festival: Festival
 
@@ -300,8 +229,4 @@ struct FestivalCard: View {
             }
         }
     }
-}
-
-func shortAddress(_ address: String) -> String {
-    String(address.prefix(8)).uppercased()
 }
