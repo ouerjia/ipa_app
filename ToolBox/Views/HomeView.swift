@@ -56,8 +56,11 @@ struct HomeView: View {
 
                 if let festival = nextFestival {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel("下一个节日")
-                        FestivalCard(festival: festival)
+                        SectionLabel("下一个节日", trailing: "全部")
+                        NavigationLink { HolidayView() } label: {
+                            FestivalCard(festival: festival)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
 
@@ -169,9 +172,8 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
 
-                NavigationLink { HolidayView() } label: {
-                    CompactTile(emoji: "📅", title: "节日日历", caption: nextFestival.map { "下一个 \($0.name)" } ?? "全年节日",
-                                tint: T.strong)
+                NavigationLink { ScanDocView() } label: {
+                    CompactTile(emoji: "🧾", title: "证件扫描", caption: "拉正 · 滤镜 · 出 PDF", tint: T.strong)
                 }
                 .buttonStyle(.plain)
             }
@@ -281,6 +283,9 @@ struct FestivalCard: View {
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary)
                 }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
             }
         }
     }

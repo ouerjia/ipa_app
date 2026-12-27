@@ -21,8 +21,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ouerjia.toolbox
         PRODUCT_NAME: ToolBox
-        MARKETING_VERSION: "1.3"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "1.4"
+        CURRENT_PROJECT_VERSION: "6"
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
@@ -30,13 +30,14 @@ targets:
       path: ToolBox/Info.plist
       properties:
         CFBundleDisplayName: 随身工具
-        CFBundleShortVersionString: "1.3"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.4"
+        CFBundleVersion: "6"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UIUserInterfaceStyle: Automatic
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: 用于扫描周边的蓝牙设备、读取信号强度与设备信息。
-        NSPhotoLibraryUsageDescription: 用于选择相册里的视频，转换成 GIF。
+        NSCameraUsageDescription: 用于拍摄证件并扫描成文档。
+        NSPhotoLibraryUsageDescription: 用于选择相册里的视频或图片，做 GIF 或扫描成文档。
         NSPhotoLibraryAddUsageDescription: 用于把生成的 GIF 保存回相册。
