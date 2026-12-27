@@ -20,6 +20,38 @@ enum ScanFilter: String, CaseIterable, Identifiable {
         case .blackWhite: return "黑白"
         }
     }
+
+    /// 传给 C 内核的编号
+    var code: Int32 {
+        switch self {
+        case .original: return 0
+        case .enhance: return 1
+        case .grayscale: return 2
+        case .blackWhite: return 3
+        }
+    }
+}
+
+// MARK: - 微调参数（与网页版同一套区间）
+//
+// 亮度 / 对比度 -50…50；去阴影 / 纸白 / 锐化 0…100；饱和度 -100…100。
+
+struct ScanAdjust: Equatable {
+    var brightness: Double = 0
+    var contrast: Double = 0
+    var shadow: Double = 0
+    var whiten: Double = 0
+    var sharpen: Double = 0
+    var saturation: Double = 0
+
+    static let neutral = ScanAdjust()
+
+    var isNeutral: Bool { self == ScanAdjust.neutral }
+
+    var hasLook: Bool {
+        brightness != 0 || contrast != 0 || shadow != 0
+            || whiten != 0 || sharpen != 0 || saturation != 0
+    }
 }
 
 // MARK: - 处理引擎
@@ -65,10 +97,23 @@ enum ScanEngine {
                 CGPoint(x: bl.x, y: 1 - bl.y)]
     }
 
-    /// 透视拉正 + 套滤镜
-    static func process(_ image: UIImage, corners: [CGPoint], filter: ScanFilter) -> UIImage? {
+    /// 完整渲染：透视拉正 → 像素内核（滤镜 + 微调）→ 旋转 / 翻转
+    static func render(source: UIImage,
+                       corners: [CGPoint],
+                       filter: ScanFilter,
+                       adjust: ScanAdjust,
+                       quarterTurns: Int,
+                       flipped: Bool,
+                       maxSide: CGFloat) -> UIImage? {
+        guard let warped = warp(source, corners: corners, maxSide: maxSide) else { return nil }
+        let looked = applyLook(warped, filter: filter, adjust: adjust) ?? warped
+        return oriented(looked, quarterTurns: quarterTurns, flipped: flipped)
+    }
+
+    /// 透视拉正（不含调色）
+    static func warp(_ image: UIImage, corners: [CGPoint], maxSide: CGFloat) -> UIImage? {
         guard corners.count == 4 else { return image }
-        guard let source = downscaled(image, maxSide: 2400),
+        guard let source = downscaled(image, maxSide: maxSide),
               let ci = CIImage(image: source) else { return image }
 
         let extent = ci.extent
@@ -86,41 +131,72 @@ enum ScanEngine {
         corrector.bottomLeft = quad[3]
 
         guard let corrected = corrector.outputImage else { return image }
-        let styled = apply(filter, to: corrected)
-        guard let cg = context.createCGImage(styled, from: styled.extent) else { return image }
+        guard let cg = context.createCGImage(corrected, from: corrected.extent) else { return image }
         return UIImage(cgImage: cg)
     }
 
-    private static func apply(_ filter: ScanFilter, to image: CIImage) -> CIImage {
-        switch filter {
-        case .original:
-            return image
+    /// 滤镜 + 微调：交给 C 内核逐像素处理，避免在 Swift 里逐点循环
+    static func applyLook(_ image: UIImage, filter: ScanFilter, adjust: ScanAdjust) -> UIImage? {
+        let untouched = filter == .original && adjust.isNeutral
+        if untouched { return image }
 
-        case .enhance:
-            let controls = CIFilter.colorControls()
-            controls.inputImage = image
-            controls.contrast = 1.16
-            controls.brightness = 0.02
-            controls.saturation = 1.04
-            return controls.outputImage ?? image
+        guard let cg = image.cgImage else { return nil }
+        let width = cg.width
+        let height = cg.height
+        guard width > 0, height > 0 else { return nil }
 
-        case .grayscale:
-            let mono = CIFilter.photoEffectMono()
-            mono.inputImage = image
-            let controls = CIFilter.colorControls()
-            controls.inputImage = mono.outputImage
-            controls.contrast = 1.1
-            controls.brightness = 0.02
-            return controls.outputImage ?? image
+        let bytesPerRow = width * 4
+        guard let ctx = CGContext(data: nil,
+                                  width: width,
+                                  height: height,
+                                  bitsPerComponent: 8,
+                                  bytesPerRow: bytesPerRow,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
 
-        case .blackWhite:
-            let mono = CIFilter.photoEffectMono()
-            mono.inputImage = image
-            let controls = CIFilter.colorControls()
-            controls.inputImage = mono.outputImage
-            controls.contrast = 1.9
-            controls.brightness = 0.06
-            return controls.outputImage ?? image
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = ctx.data else { return nil }
+
+        let buffer = data.bindMemory(to: UInt8.self, capacity: bytesPerRow * height)
+        scan_apply_look(buffer,
+                        Int32(width),
+                        Int32(height),
+                        filter.code,
+                        Float(adjust.brightness),
+                        Float(adjust.contrast),
+                        Float(adjust.shadow),
+                        Float(adjust.whiten),
+                        Float(adjust.sharpen),
+                        Float(adjust.saturation))
+
+        guard let out = ctx.makeImage() else { return nil }
+        return UIImage(cgImage: out, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    /// 顺时针旋转 quarterTurns × 90°，再按需左右翻转
+    static func oriented(_ image: UIImage, quarterTurns: Int, flipped: Bool) -> UIImage {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        if turns == 0 && !flipped { return image }
+
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return image }
+        let swap = turns % 2 == 1
+        let outSize = swap ? CGSize(width: size.height, height: size.width) : size
+
+        let renderer = UIGraphicsImageRenderer(size: outSize)
+        return renderer.image { context in
+            let cg = context.cgContext
+            cg.translateBy(x: outSize.width / 2, y: outSize.height / 2)
+            if turns != 0 {
+                cg.rotate(by: CGFloat(turns) * .pi / 2)
+            }
+            if flipped {
+                cg.scaleBy(x: -1, y: 1)
+            }
+            cg.translateBy(x: -size.width / 2, y: -size.height / 2)
+            image.draw(in: CGRect(origin: .zero, size: size))
         }
     }
 

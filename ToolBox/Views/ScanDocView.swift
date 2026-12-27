@@ -6,15 +6,34 @@ struct ScanPage: Identifiable {
     var source: UIImage
     var corners: [CGPoint]
     var filter: ScanFilter
+    var adjust: ScanAdjust = .neutral
+    var quarterTurns: Int = 0
+    var flipped: Bool = false
     var result: UIImage
+
+    var look: ScanPageLook {
+        ScanPageLook(corners: corners,
+                     filter: filter,
+                     adjust: adjust,
+                     quarterTurns: quarterTurns,
+                     flipped: flipped)
+    }
+
+    /// 缩略图角标：滤镜名 + 旋转 / 翻转标记
+    var badge: String {
+        var text = filter.label
+        if ((quarterTurns % 4) + 4) % 4 != 0 { text += " ↻" }
+        if flipped { text += " ⇄" }
+        return text
+    }
 }
 
 struct ScanEditTarget: Identifiable {
     let id = UUID()
     let pageID: UUID
     let source: UIImage
-    let corners: [CGPoint]
-    let filter: ScanFilter
+    let look: ScanPageLook
+    let label: String
 }
 
 struct ScanDocView: View {
@@ -32,6 +51,14 @@ struct ScanDocView: View {
 
     private let columns = [GridItem(.flexible(), spacing: 10),
                            GridItem(.flexible(), spacing: 10)]
+
+    /// 新页的默认微调：压掉阴影、纸面提白、轻微锐化，接近全能扫描王的观感
+    private static let defaultAdjust = ScanAdjust(brightness: 0,
+                                                  contrast: 8,
+                                                  shadow: 30,
+                                                  whiten: 35,
+                                                  sharpen: 15,
+                                                  saturation: 0)
 
     var body: some View {
         ScrollView {
@@ -66,13 +93,14 @@ struct ScanDocView: View {
             .ignoresSafeArea()
         }
         .sheet(item: $editing) { target in
-            ScanCropView(source: target.source,
-                         corners: target.corners,
-                         filter: target.filter,
+            ScanEditView(source: target.source,
+                         look: target.look,
+                         pageLabel: target.label,
+                         pageCount: pages.count,
                          onCancel: { editing = nil },
-                         onApply: { corners, filter in
+                         onApply: { look, all in
                              editing = nil
-                             reRender(target.pageID, corners: corners, filter: filter)
+                             reRender(target.pageID, look: look, all: all)
                          })
         }
         .onChange(of: picked) { _, items in
@@ -96,7 +124,7 @@ struct ScanDocView: View {
 
             Card {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("把证件、合同、票据放进取景框，自动找边、拉正，再挑一个滤镜。")
+                    Text("把证件、合同、票据放进取景框，自动找边、拉正，再挑滤镜和微调。")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
 
@@ -159,7 +187,11 @@ struct ScanDocView: View {
                 Spacer(minLength: 8)
                 Menu {
                     ForEach(ScanFilter.allCases) { item in
-                        Button("全部设为\(item.label)") { applyToAll(item) }
+                        Button("全部设为\(item.label)") { applyFilterToAll(item) }
+                    }
+                    Divider()
+                    Button("全部清除微调") {
+                        adjustToAll(.neutral)
                     }
                     Divider()
                     Button("清空全部", role: .destructive) {
@@ -180,7 +212,7 @@ struct ScanDocView: View {
                 }
             }
 
-            Text("点缩略图可以重调四角与滤镜；右下角「···」可排序、换滤镜或删除。")
+            Text("点缩略图可校正四角、套滤镜、调微调与旋转；右下角「···」可快速旋转、排序或删除。")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 2)
@@ -202,13 +234,13 @@ struct ScanDocView: View {
                 .onTapGesture {
                     editing = ScanEditTarget(pageID: page.id,
                                              source: page.source,
-                                             corners: page.corners,
-                                             filter: page.filter)
+                                             look: page.look,
+                                             label: "第 \(index + 1) 页")
                 }
 
             HStack(spacing: 4) {
                 tileBadge("\(index + 1)")
-                tileBadge(page.filter.label)
+                tileBadge(page.badge)
                 Spacer(minLength: 0)
             }
             .padding(6)
@@ -218,11 +250,23 @@ struct ScanDocView: View {
                 Button {
                     editing = ScanEditTarget(pageID: page.id,
                                              source: page.source,
-                                             corners: page.corners,
-                                             filter: page.filter)
+                                             look: page.look,
+                                             label: "第 \(index + 1) 页")
                 } label: {
-                    Label("调整边框 / 滤镜", systemImage: "crop.rotate")
+                    Label("校正 / 微调", systemImage: "crop.rotate")
                 }
+
+                Button {
+                    rotate(page, delta: 1)
+                } label: { Label("顺时针 90°", systemImage: "rotate.right") }
+
+                Button {
+                    rotate(page, delta: -1)
+                } label: { Label("逆时针 90°", systemImage: "rotate.left") }
+
+                Button {
+                    flip(page)
+                } label: { Label("左右翻转", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") }
 
                 if index > 0 {
                     Button {
@@ -239,7 +283,9 @@ struct ScanDocView: View {
 
                 ForEach(ScanFilter.allCases) { item in
                     Button {
-                        reRender(page.id, corners: page.corners, filter: item)
+                        var look = page.look
+                        look.filter = item
+                        reRender(page.id, look: look, all: false)
                     } label: {
                         Label(item.label, systemImage: page.filter == item ? "checkmark" : "circle")
                     }
@@ -406,10 +452,18 @@ struct ScanDocView: View {
             var created: [ScanPage] = []
             for image in images {
                 let corners = ScanEngine.detectCorners(in: image)
-                let processed = ScanEngine.process(image, corners: corners, filter: .enhance) ?? image
+                let adjust = Self.defaultAdjust
+                let processed = ScanEngine.render(source: image,
+                                                  corners: corners,
+                                                  filter: .enhance,
+                                                  adjust: adjust,
+                                                  quarterTurns: 0,
+                                                  flipped: false,
+                                                  maxSide: 2400) ?? image
                 created.append(ScanPage(source: image,
                                         corners: corners,
                                         filter: .enhance,
+                                        adjust: adjust,
                                         result: processed))
             }
             DispatchQueue.main.async {
@@ -424,46 +478,86 @@ struct ScanDocView: View {
         }
     }
 
-    private func reRender(_ pageID: UUID, corners: [CGPoint], filter: ScanFilter) {
+    /// 重新渲染一页；all = true 时把滤镜 / 微调 / 旋转套到所有页（各页保留自己的四角）
+    private func reRender(_ pageID: UUID, look: ScanPageLook, all: Bool) {
         guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return }
         busy = true
-        let source = pages[index].source
+
+        let snapshot = pages
+        let styles = ScanPageLook(corners: look.corners,
+                                  filter: look.filter,
+                                  adjust: look.adjust,
+                                  quarterTurns: look.quarterTurns,
+                                  flipped: look.flipped)
+
+        var plans: [(UUID, ScanPageLook)] = []
+        if all {
+            for page in snapshot {
+                var pageLook = styles
+                pageLook.corners = page.corners
+                plans.append((page.id, pageLook))
+            }
+        } else {
+            let page = snapshot[index]
+            var pageLook = styles
+            pageLook.corners = page.corners
+            if look.corners.count == 4 { pageLook.corners = look.corners }
+            plans.append((pageID, pageLook))
+        }
+
         DispatchQueue.global(qos: .userInitiated).async {
-            let processed = ScanEngine.process(source, corners: corners, filter: filter) ?? source
+            var rendered: [UUID: (ScanPageLook, UIImage)] = [:]
+            for (id, plan) in plans {
+                guard let page = snapshot.first(where: { $0.id == id }) else { continue }
+                let image = ScanEngine.render(source: page.source,
+                                              corners: plan.corners,
+                                              filter: plan.filter,
+                                              adjust: plan.adjust,
+                                              quarterTurns: plan.quarterTurns,
+                                              flipped: plan.flipped,
+                                              maxSide: 2400) ?? page.result
+                rendered[id] = (plan, image)
+            }
             DispatchQueue.main.async {
-                guard let current = pages.firstIndex(where: { $0.id == pageID }) else {
-                    busy = false
-                    return
+                for (id, pair) in rendered {
+                    guard let position = pages.firstIndex(where: { $0.id == id }) else { continue }
+                    pages[position].corners = pair.0.corners
+                    pages[position].filter = pair.0.filter
+                    pages[position].adjust = pair.0.adjust
+                    pages[position].quarterTurns = pair.0.quarterTurns
+                    pages[position].flipped = pair.0.flipped
+                    pages[position].result = pair.1
                 }
-                pages[current].corners = corners
-                pages[current].filter = filter
-                pages[current].result = processed
                 busy = false
                 result = nil
             }
         }
     }
 
-    private func applyToAll(_ filter: ScanFilter) {
-        guard !pages.isEmpty else { return }
-        busy = true
-        let snapshot = pages
-        DispatchQueue.global(qos: .userInitiated).async {
-            var updated: [UIImage] = []
-            for page in snapshot {
-                updated.append(ScanEngine.process(page.source,
-                                                  corners: page.corners,
-                                                  filter: filter) ?? page.result)
-            }
-            DispatchQueue.main.async {
-                for (offset, image) in updated.enumerated() where offset < pages.count {
-                    pages[offset].filter = filter
-                    pages[offset].result = image
-                }
-                busy = false
-                result = nil
-            }
-        }
+    private func applyFilterToAll(_ filter: ScanFilter) {
+        guard let first = pages.first else { return }
+        var look = first.look
+        look.filter = filter
+        reRender(first.id, look: look, all: true)
+    }
+
+    private func adjustToAll(_ adjust: ScanAdjust) {
+        guard let first = pages.first else { return }
+        var look = first.look
+        look.adjust = adjust
+        reRender(first.id, look: look, all: true)
+    }
+
+    private func rotate(_ page: ScanPage, delta: Int) {
+        var look = page.look
+        look.quarterTurns = ((look.quarterTurns + delta) % 4 + 4) % 4
+        reRender(page.id, look: look, all: false)
+    }
+
+    private func flip(_ page: ScanPage) {
+        var look = page.look
+        look.flipped.toggle()
+        reRender(page.id, look: look, all: false)
     }
 
     private func generate() {
