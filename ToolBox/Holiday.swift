@@ -103,6 +103,22 @@ struct Festival: Identifiable {
 }
 
 enum Holidays {
+    /// 农历节日清单：月份 / 日 / 名称 / emoji / 说明 / 是否法定假
+    private static let lunarItems: [(month: Int, day: Int, name: String, emoji: String, note: String, holiday: Bool)] = [
+        (1, 1, "春节", "🧨", "农历新年", true),
+        (1, 15, "元宵节", "🏮", "正月十五闹花灯", false),
+        (2, 2, "龙抬头", "🐉", "二月二", false),
+        (5, 5, "端午节", "🍃", "粽子与龙舟", true),
+        (7, 7, "七夕节", "💞", "牛郎织女", false),
+        (7, 15, "中元节", "🕯️", "祭祖", false),
+        (8, 15, "中秋节", "🌕", "月饼与团圆", true),
+        (9, 9, "重阳节", "⛰️", "登高敬老", false),
+        (12, 8, "腊八节", "🥣", "腊八粥", false),
+        (12, 23, "小年", "🍬", "北方小年", false)
+    ]
+
+    /// 取某个「公历年」的全部节日：公历节日 + 落在这一年的农历节日 + 浮动节日 + 清明。
+    /// 农历节日按农历年推算，再用公历年份过滤，腊月 / 正月的节日就不会跑到别的年份去。
     static func all(in year: Int) -> [Festival] {
         var list: [Festival] = []
         let cal = Lunar.gregorian
@@ -114,12 +130,6 @@ enum Holidays {
             comps.day = day
             if let d = cal.date(from: comps) {
                 list.append(Festival(date: d, name: name, emoji: emoji, note: note, isLunar: false, isHoliday: holiday))
-            }
-        }
-
-        func lunar(_ month: Int, _ day: Int, _ name: String, _ emoji: String, _ note: String, holiday: Bool = false) {
-            if let d = Lunar.date(lunarYear: year, month: month, day: day) {
-                list.append(Festival(date: d, name: name, emoji: emoji, note: note, isLunar: true, isHoliday: holiday))
             }
         }
 
@@ -139,23 +149,37 @@ enum Holidays {
         fixed(12, 24, "平安夜", "🍎", "苹果与彩灯")
         fixed(12, 25, "圣诞节", "🎄", "冬日暖灯")
 
-        // 农历
-        lunar(1, 1, "春节", "🧨", "农历新年", holiday: true)
-        lunar(1, 15, "元宵节", "🏮", "正月十五闹花灯")
-        lunar(2, 2, "龙抬头", "🐉", "二月二")
-        lunar(5, 5, "端午节", "🍃", "粽子与龙舟", holiday: true)
-        lunar(7, 7, "七夕节", "💞", "牛郎织女")
-        lunar(7, 15, "中元节", "🕯️", "祭祖")
-        lunar(8, 15, "中秋节", "🌕", "月饼与团圆", holiday: true)
-        lunar(9, 9, "重阳节", "⛰️", "登高敬老")
-        lunar(12, 8, "腊八节", "🥣", "腊八粥")
-        lunar(12, 23, "小年", "🍬", "北方小年")
+        // 农历：跨 year-1 / year / year+1 三个农历年，只保留公历年份等于 year 的
+        for lunarYear in [year - 1, year, year + 1] {
+            for item in lunarItems {
+                guard let d = Lunar.date(lunarYear: lunarYear, month: item.month, day: item.day) else { continue }
+                guard cal.component(.year, from: d) == year else { continue }
+                list.append(Festival(date: d,
+                                     name: item.name,
+                                     emoji: item.emoji,
+                                     note: item.note,
+                                     isLunar: true,
+                                     isHoliday: item.holiday))
+            }
+        }
 
         // 浮动：母亲节（5 月第二个周日）、父亲节（6 月第三个周日）、感恩节（11 月第四个周四）
         list.append(contentsOf: floating(year: year))
         list.append(contentsOf: qingming(year: year))
 
-        return list.sorted { $0.date < $1.date }
+        return dedupeAndSort(list)
+    }
+
+    /// 同名同日的去重 + 按日期升序
+    private static func dedupeAndSort(_ list: [Festival]) -> [Festival] {
+        var seen = Set<String>()
+        var unique: [Festival] = []
+        for item in list.sorted(by: { $0.date < $1.date }) {
+            if seen.insert(item.id).inserted {
+                unique.append(item)
+            }
+        }
+        return unique
     }
 
     private static func floating(year: Int) -> [Festival] {
@@ -198,8 +222,9 @@ enum Holidays {
         let cal = Lunar.gregorian
         let start = cal.startOfDay(for: today)
         let year = cal.component(.year, from: start)
+
         var pool = all(in: year) + all(in: year + 1)
         pool = pool.filter { cal.startOfDay(for: $0.date) >= start }
-        return Array(pool.prefix(count))
+        return Array(dedupeAndSort(pool).prefix(count))
     }
 }

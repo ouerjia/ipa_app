@@ -35,9 +35,9 @@ struct SettingsView: View {
                 HStack {
                     Text("版本")
                     Spacer()
-                    Text("1.8 (10)").foregroundStyle(.secondary)
+                    Text("1.9 (11)").foregroundStyle(.secondary)
                 }
-                Text("随身工具 · 证件扫描 / 图片转 PDF / 视频转 GIF / Python 速查 / 节日日历")
+                Text("随身工具 · 证件扫描 / 图片转 PDF / 视频转 GIF / 节日日历")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             } footer: {

@@ -36,7 +36,7 @@ struct HomeView: View {
                     }
                 }
 
-                Text("证件扫描、图片转 PDF、视频转 GIF、Python 速查、节日日历，全部在本机完成，不联网。")
+                Text("证件扫描、图片转 PDF、视频转 GIF、节日日历，全部在本机完成，不联网。")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 2)
@@ -108,7 +108,7 @@ struct HomeView: View {
                 }
 
                 HStack(spacing: 18) {
-                    StatChip(value: "5", unit: "个工具")
+                    StatChip(value: "4", unit: "个工具")
                     Rectangle()
                         .fill(.white.opacity(0.22))
                         .frame(width: 1, height: 22)
@@ -128,19 +128,15 @@ struct HomeView: View {
             SectionLabel("工具")
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                                GridItem(.flexible(), spacing: 10),
                                 GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 NavigationLink { PdfView() } label: {
-                    CompactTile(emoji: "📄", title: "图片转 PDF", caption: "排序 · 旋转 · 重命名", tint: T.accent)
+                    CompactTile(emoji: "📄", title: "图片转 PDF", caption: "排序 · 重命名", tint: T.accent)
                 }
                 .buttonStyle(.plain)
 
                 NavigationLink { GifView() } label: {
-                    CompactTile(emoji: "🎞️", title: "视频转 GIF", caption: "截段 · 调帧率", tint: T.orange)
-                }
-                .buttonStyle(.plain)
-
-                NavigationLink { PythonRefView() } label: {
-                    CompactTile(emoji: "🐍", title: "Python 速查", caption: "语法 · 片段 · 自建", tint: T.accentLight)
+                    CompactTile(emoji: "🎞️", title: "视频转 GIF", caption: "截段 · 帧率", tint: T.orange)
                 }
                 .buttonStyle(.plain)
 

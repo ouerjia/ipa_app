@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>证件扫描</title>
+<style>
+  :root { --accent:#2a57d6; --accent-soft:rgba(42,87,214,.16); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; margin:0; background:#0b0c10; color:#f2f3f7;
+    font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+    -webkit-user-select:none; user-select:none; overscroll-behavior:none; }
+  #app { position:fixed; inset:0; display:flex; flex-direction:column;
+    padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+  header { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding:4px 6px; min-height:44px; }
+  header button { background:none; border:0; color:#6d94ff; font-size:15px; font-weight:500;
+    padding:10px 8px; font-family:inherit; }
+  header button:disabled { opacity:.35; }
+  #title { font-size:15px; font-weight:600; letter-spacing:.2px; }
+  .hidden { display:none !important; }
+
+  main { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:0 14px 18px; }
+
+  #empty { margin:26px 6px; padding:22px 18px; border-radius:18px; background:#16171d;
+    color:#9aa0b0; font-size:13px; line-height:1.7; }
+  #empty b { color:#dfe3ee; font-size:14px; display:block; margin-bottom:4px; }
+
+  #grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+  .card { position:relative; border-radius:14px; overflow:hidden; background:#16171d;
+    aspect-ratio:3/4; }
+  .card canvas { width:100%; height:100%; object-fit:cover; display:block; }
+  .card .num { position:absolute; left:8px; top:8px; padding:2px 7px; border-radius:9px;
+    background:rgba(0,0,0,.55); font-size:11px; font-weight:600; }
+  .card .tag { position:absolute; left:8px; top:30px; padding:2px 7px; border-radius:9px;
+    background:rgba(0,0,0,.55); font-size:10px; color:#cfd6e6; }
+  .card .more { position:absolute; right:6px; bottom:6px; width:30px; height:30px; border-radius:15px;
+    background:rgba(0,0,0,.55); border:0; color:#fff; font-size:15px; line-height:1; }
+
+  #listActions { display:flex; gap:10px; margin-top:6px; }
+  .btn { flex:1; height:46px; border:0; border-radius:13px; font-size:14px; font-weight:600;
+    font-family:inherit; color:#fff; background:linear-gradient(135deg,#3f6fe6,#1f3fa8); }
+  .btn.ghost { background:var(--accent-soft); color:#8fb0ff; }
+  .btn:active { opacity:.75; }
+
+  #editView { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+  #stageWrap { position:relative; flex:1 1 auto; min-height:0; background:#000; }
+  #stage { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+  #panel { flex:0 0 auto; max-height:52%; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    padding:12px 14px 14px; background:#101116; border-top:1px solid #1e202a; }
+  .label { font-size:11px; font-weight:600; color:#8b93a7; margin:2px 0 8px; letter-spacing:.4px; }
+  .row { display:flex; gap:8px; margin-bottom:12px; }
+  .chip { flex:1; height:32px; border:0; border-radius:16px; background:#1b1d25; color:#b9c0d2;
+    font-size:12px; font-weight:500; font-family:inherit; }
+  .chip.on { background:var(--accent); color:#fff; }
+  .slider { margin-bottom:10px; }
+  .slider .head { display:flex; align-items:center; font-size:12px; color:#c6ccdb; margin-bottom:2px; }
+  .slider .head span { color:#8b93a7; font-size:11px; margin-left:auto; font-variant-numeric:tabular-nums; }
+  .slider .zero { margin-left:8px; color:#6d94ff; font-size:10px; border:0; background:none;
+    font-family:inherit; padding:0 2px; }
+  input[type=range] { -webkit-appearance:none; width:100%; height:22px; background:transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:#2a2d38; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; margin-top:-7px;
+    border-radius:9px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  .hint { font-size:10.5px; color:#6b7386; line-height:1.6; margin-top:2px; }
+
+  #cropView { position:fixed; inset:0; display:flex; flex-direction:column; background:#000;
+    padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+  #cropStage { flex:1 1 auto; min-height:0; width:100%; touch-action:none; }
+  #cropBar { flex:0 0 auto; display:flex; gap:10px; padding:10px 14px 12px; background:#0b0c10; }
+
+  #busy { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(0,0,0,.45); font-size:13px; color:#e8ecf5; z-index:20; }
+  #busy .box { padding:14px 20px; border-radius:14px; background:#191b22; }
+  #toast { position:fixed; left:50%; bottom:70px; transform:translateX(-50%); padding:9px 16px;
+    border-radius:14px; background:rgba(24,26,33,.95); color:#e8ecf5; font-size:12px; z-index:30;
+    transition:opacity .2s; pointer-events:none; }
+  #sheet { position:fixed; inset:0; z-index:25; display:flex; align-items:flex-end;
+    background:rgba(0,0,0,.45); }
+  #sheet .box { width:100%; background:#16171d; border-radius:18px 18px 0 0; padding:10px 14px 22px; }
+  #sheet button { display:block; width:100%; height:48px; border:0; background:#1d1f27; color:#eef1f8;
+    font-size:15px; font-family:inherit; border-radius:12px; margin-top:8px; }
+  #sheet button.danger { color:#ff6b6b; }
+  #sheet button.cancel { background:#23262f; color:#9aa0b0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="backBtn" class="hidden">‹ 页面</button>
+    <div id="title">证件扫描</div>
+    <button id="resetBtn" class="hidden">重置</button>
+  </header>
+
+  <main id="listView">
+    <div id="empty">
+      <b>还没有页面</b>
+      点下面「添加照片」，从相册选或直接拍一张。自动找边后可以再手动校正四角。
+    </div>
+    <div id="grid"></div>
+    <div id="listActions">
+      <button class="btn ghost" id="addBtn">添加照片</button>
+      <button class="btn" id="exportBtn">导出 PDF</button>
+    </div>
+  </main>
+
+  <section id="editView" class="hidden">
+    <div id="stageWrap"><canvas id="stage"></canvas></div>
+    <div id="panel">
+      <div class="label">边框</div>
+      <div class="row"><button class="chip" id="cropBtn">调整四角</button></div>
+
+      <div class="label">滤镜</div>
+      <div class="row" id="filterRow">
+        <button class="chip" data-filter="original">原图</button>
+        <button class="chip" data-filter="enhance">增强</button>
+        <button class="chip" data-filter="gray">灰度</button>
+        <button class="chip" data-filter="bw">黑白</button>
+      </div>
+
+      <div class="label">旋转</div>
+      <div class="row">
+        <button class="chip" id="rotL">左转 90°</button>
+        <button class="chip" id="rotR">右转 90°</button>
+        <button class="chip" id="flipH">左右翻转</button>
+      </div>
+
+      <div class="label">微调</div>
+      <div id="sliders"></div>
+      <div class="hint">微调只影响渲染结果，原图不动；「重置」清空全部修改。</div>
+
+      <div class="row" style="margin:12px 0 2px">
+        <button class="btn ghost" id="applyAllBtn">应用到全部</button>
+        <button class="btn" id="applyPageBtn">应用到本页</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<section id="cropView" class="hidden">
+  <canvas id="cropStage"></canvas>
+  <div id="cropBar">
+    <button class="btn ghost" id="cropCancel">取消</button>
+    <button class="btn" id="cropDone">完成</button>
+  </div>
+</section>
+
+<div id="busy" class="hidden"><div class="box" id="busyText">处理中…</div></div>
+<div id="toast" class="hidden"></div>
+
+<input id="fileInput" type="file" accept="image/*" multiple style="display:none">
+<script>
+(function () {
+  'use strict';
+
+  /* __PIXEL_START__ */
+  var Pixel = {
+    luma: function (r, g, b) { return (r * 299 + g * 587 + b * 114) / 1000; },
+    u8: function (v) { return v <= 0 ? 0 : (v >= 255 ? 255 : (v + 0.5) | 0); },
+    plainLut: function (brightness, contrast) {
+      var bright = (brightness / 100) * 70;
+      var gain = 1 + contrast / 100;
+      var lut = new Uint8ClampedArray(256);
+      for (var i = 0; i < 256; i++) lut[i] = (i - 128) * gain + 128 + bright;
+      return lut;
+    },
+    paperLut: function (data, total, step, brightness, contrast) {
+      var hist = new Uint32Array(256), count = 0, i, p;
+      for (p = 0; p < total; p += step) {
+        i = p << 2;
+        hist[Pixel.luma(data[i], data[i + 1], data[i + 2]) | 0]++;
+        count++;
+      }
+      function at(ratio) {
+        var target = Math.max(1, Math.floor(count * ratio)), acc = 0, k;
+        for (k = 0; k < 256; k++) { acc += hist[k]; if (acc >= target) return k; }
+        return 255;
+      }
+      var paper = at(0.92);
+      var black = Math.min(24, at(0.01));
+      var gain = Math.min(1.5, Math.max(1, 250 / Math.max(1, paper)));
+      var bright = (brightness / 100) * 70;
+      var gc = 1 + contrast / 100;
+      var lut = new Uint8ClampedArray(256);
+      for (i = 0; i < 256; i++) {
+        var lifted = (i - black) * gain;
+        lut[i] = (lifted - 128) * gc + 128 + bright;
+      }
+      return lut;
+    },
+    flattenShadow: function (data, w, h, strength) {
+      var total = w * h;
+      var luma = new Float32Array(total);
+      var hist = new Uint32Array(256);
+      var i, p, x, y;
+      for (i = 0, p = 0; p < total; i += 4, p++) {
+        var l = Pixel.luma(data[i], data[i + 1], data[i + 2]);
+        luma[p] = l;
+        hist[l | 0]++;
+      }
+      var target = Math.max(1, Math.floor(total * 0.95)), acc = 0, paper = 235;
+      for (i = 0; i < 256; i++) { acc += hist[i]; if (acc >= target) { paper = i; break; } }
+
+      var stride = w + 1;
+      var integral = new Float64Array(stride * (h + 1));
+      for (y = 0; y < h; y++) {
+        var rowSum = 0;
+        for (x = 0; x < w; x++) {
+          rowSum += luma[y * w + x];
+          integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1] + rowSum;
+        }
+      }
+      var radius = Math.max(10, Math.round(Math.max(w, h) / 9));
+      var mix = strength / 100;
+      for (y = 0; y < h; y++) {
+        var y0 = Math.max(0, y - radius), y1 = Math.min(h - 1, y + radius), row = y * w;
+        for (x = 0; x < w; x++) {
+          var x0 = Math.max(0, x - radius), x1 = Math.min(w - 1, x + radius);
+          var sum = integral[(y1 + 1) * stride + x1 + 1] - integral[y0 * stride + x1 + 1]
+                  - integral[(y1 + 1) * stride + x0] + integral[y0 * stride + x0];
+          var light = Math.max(1, sum / ((x1 - x0 + 1) * (y1 - y0 + 1)));
+          var gain = 1 + mix * (Math.min(paper / light, 2.2) - 1);
+          if (gain < 1.002) continue;
+          i = (row + x) << 2;
+          data[i] = Pixel.u8(data[i] * gain);
+          data[i + 1] = Pixel.u8(data[i + 1] * gain);
+          data[i + 2] = Pixel.u8(data[i + 2] * gain);
+        }
+      }
+    },
+    whiten: function (data, total, amount) {
+      var strength = amount / 100;
+      if (strength <= 0) return;
+      var flat = 0.55 * strength, lift = 0.9 * strength;
+      for (var i = 0; i < total * 4; i += 4) {
+        var r = data[i], g = data[i + 1], b = data[i + 2];
+        var l = Pixel.luma(r, g, b);
+        if (l <= 182) continue;
+        var t = Math.min(1, (l - 182) / 46);
+        var mean = (r + g + b) / 3;
+        var nr = r + (mean - r) * flat * t;
+        var ng = g + (mean - g) * flat * t;
+        var nb = b + (mean - b) * flat * t;
+        data[i] = Pixel.u8(nr + (255 - nr) * lift * t);
+        data[i + 1] = Pixel.u8(ng + (255 - ng) * lift * t);
+        data[i + 2] = Pixel.u8(nb + (255 - nb) * lift * t);
+      }
+    },
+    saturate: function (data, total, amount) {
+      if (amount === 0) return;
+      var factor = 1 + amount / 100;
+      for (var i = 0; i < total * 4; i += 4) {
+        var r = data[i], g = data[i + 1], b = data[i + 2];
+        var l = Pixel.luma(r, g, b);
+        data[i] = Pixel.u8(l + (r - l) * factor);
+        data[i + 1] = Pixel.u8(l + (g - l) * factor);
+        data[i + 2] = Pixel.u8(l + (b - l) * factor);
+      }
+    },
+    sharpen: function (data, w, h, amount) {
+      var strength = (amount / 100) * 1.15;
+      if (strength <= 0) return;
+      var total = w * h;
+      var luma = new Float32Array(total), i, p;
+      for (i = 0, p = 0; p < total; i += 4, p++) luma[p] = Pixel.luma(data[i], data[i + 1], data[i + 2]);
+      for (var y = 0; y < h; y++) {
+        var up = (y > 0 ? y - 1 : y) * w, down = (y < h - 1 ? y + 1 : y) * w, row = y * w;
+        for (var x = 0; x < w; x++) {
+          var left = x > 0 ? x - 1 : x, right = x < w - 1 ? x + 1 : x;
+          var blurred = (luma[up + left] + luma[up + x] + luma[up + right]
+            + luma[row + left] + luma[row + x] + luma[row + right]
+            + luma[down + left] + luma[down + x] + luma[down + right]) / 9;
+          var delta = (luma[row + x] - blurred) * strength;
+          if (delta === 0) continue;
+          i = (row + x) << 2;
+          data[i] = Pixel.u8(data[i] + delta);
+          data[i + 1] = Pixel.u8(data[i + 1] + delta);
+          data[i + 2] = Pixel.u8(data[i + 2] + delta);
+        }
+      }
+    },
+    bradley: function (data, w, h, brightness, contrast) {
+      var total = w * h;
+      var gray = new Uint8Array(total), i, p, x, y;
+      for (i = 0, p = 0; p < total; i += 4, p++) gray[p] = Pixel.u8(Pixel.luma(data[i], data[i + 1], data[i + 2]));
+      var stride = w + 1;
+      var integral = new Float64Array(stride * (h + 1));
+      for (y = 0; y < h; y++) {
+        var rowSum = 0;
+        for (x = 0; x < w; x++) {
+          rowSum += gray[y * w + x];
+          integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1] + rowSum;
+        }
+      }
+      var radius = Math.max(8, Math.round(Math.min(w, h) / 24));
+      var bias = (brightness / 100) * 36;
+      var strength = 1 - 0.14 * (1 + contrast / 100);
+      for (y = 0; y < h; y++) {
+        var y0 = Math.max(0, y - radius), y1 = Math.min(h - 1, y + radius);
+        for (x = 0; x < w; x++) {
+          var x0 = Math.max(0, x - radius), x1 = Math.min(w - 1, x + radius);
+          var sum = integral[(y1 + 1) * stride + x1 + 1] - integral[y0 * stride + x1 + 1]
+                  - integral[(y1 + 1) * stride + x0] + integral[y0 * stride + x0];
+          var mean = sum / ((x1 - x0 + 1) * (y1 - y0 + 1));
+          var value = gray[y * w + x] < (mean * strength - bias) ? 0 : 255;
+          i = (y * w + x) << 2;
+          data[i] = value; data[i + 1] = value; data[i + 2] = value; data[i + 3] = 255;
+        }
+      }
+    },
+    applyLook: function (data, w, h, filter, adj) {
+      var total = w * h;
+      var neutral = !adj.brightness && !adj.contrast && !adj.shadow
+        && !adj.whiten && !adj.sharpen && !adj.saturation;
+      if (filter === 0 && neutral) return;
+      if (filter === 3) {
+        if (adj.shadow > 0) Pixel.flattenShadow(data, w, h, adj.shadow);
+        Pixel.bradley(data, w, h, adj.brightness, adj.contrast);
+        return;
+      }
+      if (adj.shadow > 0) Pixel.flattenShadow(data, w, h, adj.shadow);
+      var lut = filter === 1 ? Pixel.paperLut(data, total, 5, adj.brightness, adj.contrast)
+                             : Pixel.plainLut(adj.brightness, adj.contrast);
+      var i, v;
+      if (filter === 2) {
+        for (i = 0; i < total * 4; i += 4) {
+          v = lut[Pixel.luma(data[i], data[i + 1], data[i + 2]) | 0];
+          data[i] = v; data[i + 1] = v; data[i + 2] = v;
+        }
+      } else {
+        for (i = 0; i < total * 4; i += 4) {
+          data[i] = lut[data[i]]; data[i + 1] = lut[data[i + 1]]; data[i + 2] = lut[data[i + 2]];
+        }
+      }
+      if (filter === 1 || filter === 2) Pixel.whiten(data, total, adj.whiten);
+      if (filter !== 2) Pixel.saturate(data, total, adj.saturation);
+      Pixel.sharpen(data, w, h, adj.sharpen);
+    }
+  };
+
+  var Geo = {
+    solve: function (from, to) {
+      var A = [], b = [], i, r;
+      for (i = 0; i < 4; i++) {
+        var x = from[i][0], y = from[i][1], X = to[i][0], Y = to[i][1];
+        A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]); b.push(X);
+        A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]); b.push(Y);
+      }
+      for (var col = 0; col < 8; col++) {
+        var pivot = col;
+        for (r = col + 1; r < 8; r++) if (Math.abs(A[r][col]) > Math.abs(A[pivot][col])) pivot = r;
+        if (Math.abs(A[pivot][col]) < 1e-12) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+        var tmp = A[col]; A[col] = A[pivot]; A[pivot] = tmp;
+        var tb = b[col]; b[col] = b[pivot]; b[pivot] = tb;
+        var div = A[col][col];
+        for (var c = col; c < 8; c++) A[col][c] /= div;
+        b[col] /= div;
+        for (r = 0; r < 8; r++) {
+          if (r === col) continue;
+          var f = A[r][col];
+          if (!f) continue;
+          for (c = col; c < 8; c++) A[r][c] -= f * A[col][c];
+          b[r] -= f * b[col];
+        }
+      }
+      return [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 1];
+    },
+    invert: function (m) {
+      var a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
+      var A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+      var det = a * A + b * B + c * C;
+      if (Math.abs(det) < 1e-12) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      var D = -(b * i - c * h), E = a * i - c * g, F = -(a * h - b * g);
+      var G = b * f - c * e, H = -(a * f - c * d), I = a * e - b * d;
+      return [A / det, D / det, G / det, B / det, E / det, H / det, C / det, F / det, I / det];
+    },
+    map: function (m, x, y) {
+      var w = m[6] * x + m[7] * y + m[8];
+      if (Math.abs(w) < 1e-9) w = 1e-9;
+      return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w];
+    }
+  };
+  /* __PIXEL_END__ */
+
+  var $ = function (id) { return document.getElementById(id); };
+  var UNIT = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  var NEUTRAL = { brightness: 0, contrast: 0, shadow: 0, whiten: 0, sharpen: 0, saturation: 0 };
+  var DEFAULT_ADJUST = { brightness: 0, contrast: 8, shadow: 30, whiten: 35, sharpen: 15, saturation: 0 };
+  var FILTER_CODE = { original: 0, enhance: 1, gray: 2, bw: 3 };
+  var FILTER_LABEL = { original: '原图', enhance: '增强', gray: '灰度', bw: '黑白' };
+  var SLIDERS = [
+    { key: 'brightness', label: '亮度', min: -50, max: 50 },
+    { key: 'contrast', label: '对比度', min: -50, max: 50 },
+    { key: 'shadow', label: '去阴影', min: 0, max: 100 },
+    { key: 'whiten', label: '纸白', min: 0, max: 100 },
+    { key: 'sharpen', label: '锐化', min: 0, max: 100 },
+    { key: 'saturation', label: '饱和度', min: -100, max: 100 }
+  ];
+
+  var state = { pages: [], current: -1, crop: null, seq: 0 };
+
+  function post(type, payload) {
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.scan) {
+        payload.type = type;
+        window.webkit.messageHandlers.scan.postMessage(payload);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  var toastTimer = 0;
+  function toast(text) {
+    var el = $('toast');
+    el.textContent = text;
+    el.classList.remove('hidden');
+    el.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.opacity = '0'; }, 1600);
+  }
+
+  function setBusy(text) {
+    var el = $('busy');
+    if (text === null) { el.classList.add('hidden'); return; }
+    $('busyText').textContent = text;
+    el.classList.remove('hidden');
+  }
+
+  function newCanvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w));
+    c.height = Math.max(1, Math.round(h));
+    return c;
+  }
+
+  function cloneCanvas(src) {
+    var c = newCanvas(src.width, src.height);
+    c.getContext('2d').drawImage(src, 0, 0);
+    return c;
+  }
+
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+  function insetCorners(inset) {
+    var k = inset == null ? 0.05 : inset;
+    return [
+      { x: k, y: k }, { x: 1 - k, y: k }, { x: 1 - k, y: 1 - k }, { x: k, y: 1 - k }
+    ];
+  }
+
+  /* 透视拉正：从四角映射回矩形，双线性取样 */
+  function warp(img, corners, outMax) {
+    var sw = img.naturalWidth || img.width;
+    var sh = img.naturalHeight || img.height;
+    var quad = corners.map(function (p) { return [p.x * sw, p.y * sh]; });
+        var wTop = Math.hypot(quad[1][0] - quad[0][0], quad[1][1] - quad[0][1]);
+    var wBottom = Math.hypot(quad[2][0] - quad[3][0], quad[2][1] - quad[3][1]);
+    var hLeft = Math.hypot(quad[3][0] - quad[0][0], quad[3][1] - quad[0][1]);
+    var hRight = Math.hypot(quad[2][0] - quad[1][0], quad[2][1] - quad[1][1]);
+    var outW = Math.max(1, Math.round(Math.max(wTop, wBottom)));
+    var outH = Math.max(1, Math.round(Math.max(hLeft, hRight)));
+    var longest = Math.max(outW, outH);
+    if (longest > outMax) {
+      var k = outMax / longest;
+      outW = Math.max(1, Math.round(outW * k));
+      outH = Math.max(1, Math.round(outH * k));
+    }
+
+    var src = newCanvas(sw, sh);
+    var sctx = src.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(img, 0, 0);
+    var srcData = sctx.getImageData(0, 0, sw, sh).data;
+
+    var out = newCanvas(outW, outH);
+    var octx = out.getContext('2d');
+    var outData = octx.createImageData(outW, outH);
+    var dst = outData.data;
+
+    var H = Geo.solve(quad, UNIT);
+    var Hi = Geo.invert(H);
+
+    var x, y, u, v, m, sx, sy, x0, y0, x1, y1, fx, fy;
+    for (y = 0; y < outH; y++) {
+      v = (y + 0.5) / outH;
+      for (x = 0; x < outW; x++) {
+        u = (x + 0.5) / outW;
+        m = Geo.map(Hi, u, v);
+        sx = m[0]; sy = m[1];
+        if (sx < 0) sx = 0; if (sx > sw - 1) sx = sw - 1;
+        if (sy < 0) sy = 0; if (sy > sh - 1) sy = sh - 1;
+        x0 = sx | 0; y0 = sy | 0;
+        x1 = x0 + 1 < sw ? x0 + 1 : x0;
+        y1 = y0 + 1 < sh ? y0 + 1 : y0;
+        fx = sx - x0; fy = sy - y0;
+        var i00 = (y0 * sw + x0) << 2, i10 = (y0 * sw + x1) << 2;
+        var i01 = (y1 * sw + x0) << 2, i11 = (y1 * sw + x1) << 2;
+        var o = (y * outW + x) << 2;
+        for (var ch = 0; ch < 3; ch++) {
+          var top = srcData[i00 + ch] + (srcData[i10 + ch] - srcData[i00 + ch]) * fx;
+          var bot = srcData[i01 + ch] + (srcData[i11 + ch] - srcData[i01 + ch]) * fx;
+          dst[o + ch] = top + (bot - top) * fy;
+        }
+        dst[o + 3] = 255;
+      }
+    }
+    octx.putImageData(outData, 0, 0);
+    return out;
+  }
+
+  function orient(canvas, turns, flipped) {
+    var t = ((turns % 4) + 4) % 4;
+    if (t === 0 && !flipped) return canvas;
+    var swap = t % 2 === 1;
+    var out = newCanvas(swap ? canvas.height : canvas.width, swap ? canvas.width : canvas.height);
+    var ctx = out.getContext('2d');
+    ctx.translate(out.width / 2, out.height / 2);
+    if (t) ctx.rotate(t * Math.PI / 2);
+    if (flipped) ctx.scale(-1, 1);
+    ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+    return out;
+  }
+
+  function isNeutral(adj) {
+    return !adj.brightness && !adj.contrast && !adj.shadow
+      && !adj.whiten && !adj.sharpen && !adj.saturation;
+  }
+
+  function lookCanvas(canvas, filter, adj) {
+    if (filter === 'original' && isNeutral(adj)) return canvas;
+    var ctx = canvas.getContext('2d', { willReadFrequently: true });
+    var id = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    Pixel.applyLook(id.data, canvas.width, canvas.height, FILTER_CODE[filter], adj);
+    ctx.putImageData(id, 0, 0);
+    return canvas;
+  }
+
+  function renderView(page, maxSide) {
+    var base = warp(page.img, page.corners, maxSide);
+    lookCanvas(base, page.filter, page.adjust);
+    return orient(base, page.turns, page.flipped);
+  }
+
+  /* 简单找边：Otsu 阈值 + 亮区包围盒，失败时退回内缩 5% */
+  function detectCorners(img) {
+    try {
+      var W = 220;
+      var ratio = W / Math.max(img.width, img.height);
+      var w = Math.max(1, Math.round(img.width * ratio));
+      var h = Math.max(1, Math.round(img.height * ratio));
+      var c = newCanvas(w, h);
+      var ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      var data = ctx.getImageData(0, 0, w, h).data;
+      var hist = new Uint32Array(256), total = w * h, i, p, gray;
+      var grays = new Uint8Array(total);
+      for (i = 0, p = 0; p < total; i += 4, p++) {
+        gray = Math.round(Pixel.luma(data[i], data[i + 1], data[i + 2]));
+        grays[p] = gray;
+        hist[gray]++;
+      }
+      var sum = 0;
+      for (i = 0; i < 256; i++) sum += i * hist[i];
+      var sumB = 0, wB = 0, best = 0, thr = 128;
+      for (i = 0; i < 256; i++) {
+        wB += hist[i];
+        if (!wB) continue;
+        var wF = total - wB;
+        if (!wF) break;
+        sumB += i * hist[i];
+        var mB = sumB / wB, mF = (sum - sumB) / wF;
+        var between = wB * wF * (mB - mF) * (mB - mF);
+        if (between > best) { best = between; thr = i; }
+      }
+      thr = Math.min(220, Math.max(40, thr + 6));
+      var minX = w, minY = h, maxX = -1, maxY = -1;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (grays[y * w + x] > thr) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < 0) return insetCorners();
+      if (maxX - minX < w * 0.35 || maxY - minY < h * 0.3) return insetCorners();
+      var pad = 2;
+      minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+      maxX = Math.min(w - 1, maxX + pad); maxY = Math.min(h - 1, maxY + pad);
+      return [
+        { x: minX / w, y: minY / h }, { x: (maxX + 1) / w, y: minY / h },
+        { x: (maxX + 1) / w, y: (maxY + 1) / h }, { x: minX / w, y: (maxY + 1) / h }
+      ];
+    } catch (e) {
+      return insetCorners();
+    }
+  }
+
+  /* ---------- 列表 ---------- */
+
+  function refreshList() {
+    var grid = $('grid');
+    grid.innerHTML = '';
+    $('empty').classList.toggle('hidden', state.pages.length > 0);
+    $('exportBtn').disabled = state.pages.length === 0;
+    state.pages.forEach(function (page, index) {
+      var card = document.createElement('div');
+      card.className = 'card';
+
+      var thumb = page.thumb || makeThumb(page);
+      thumb.className = 'thumbCanvas';
+      card.appendChild(thumb);
+
+      var num = document.createElement('div');
+      num.className = 'num';
+      num.textContent = String(index + 1);
+      card.appendChild(num);
+
+      var tag = document.createElement('div');
+      tag.className = 'tag';
+      tag.textContent = FILTER_LABEL[page.filter] + rotateMark(page);
+      card.appendChild(tag);
+
+      var more = document.createElement('button');
+      more.className = 'more';
+      more.textContent = '⋯';
+      more.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        openPageMenu(index);
+      });
+      card.appendChild(more);
+
+      card.addEventListener('click', function () { openEditor(index); });
+      grid.appendChild(card);
+    });
+  }
+
+  function rotateMark(page) {
+    var t = ((page.turns % 4) + 4) % 4;
+    var s = '';
+    if (t) s += ' ↻';
+    if (page.flipped) s += ' ⇄';
+    return s;
+  }
+
+  function makeThumb(page) {
+    var view;
+    try {
+      view = renderView(page, 600);
+    } catch (e) {
+      view = page.img;
+    }
+    var w = 300, h = Math.round(300 * (view.height || 4) / (view.width || 3));
+    var c = newCanvas(w, h);
+    c.getContext('2d').drawImage(view, 0, 0, w, h);
+    page.thumb = c;
+    return c;
+  }
+
+  var sheetButtons = [];
+  function openPageMenu(index) {
+    var page = state.pages[index];
+    var items = [
+      { text: '调整四角与微调', action: function () { openEditor(index); } },
+      { text: '顺时针 90°', action: function () { page.turns = (page.turns + 1) % 4; page.result = null; makeThumb(page); refreshList(); } },
+      { text: '上传到第 1 位', action: function () { move(index, 0); }, skip: index === 0 },
+      { text: '删除这页', action: function () { deletePage(index); }, danger: true }
+    ];
+    showSheet(items);
+  }
+
+  function move(from, to) {
+    if (to < 0 || to >= state.pages.length) return;
+    var item = state.pages.splice(from, 1)[0];
+    state.pages.splice(to, 0, item);
+    refreshList();
+  }
+
+  function deletePage(index) {
+    state.pages.splice(index, 1);
+    refreshList();
+  }
+
+  function showSheet(items) {
+    var old = $('sheet');
+    if (old) old.remove();
+    var mask = document.createElement('div');
+    mask.id = 'sheet';
+    var box = document.createElement('div');
+    box.className = 'box';
+    items.forEach(function (item) {
+      if (item.skip) return;
+      var b = document.createElement('button');
+      b.textContent = item.text;
+      if (item.danger) b.className = 'danger';
+      b.addEventListener('click', function () { mask.remove(); item.action(); });
+      box.appendChild(b);
+    });
+    var cancel = document.createElement('button');
+    cancel.textContent = '取消';
+    cancel.className = 'cancel';
+    cancel.addEventListener('click', function () { mask.remove(); });
+    box.appendChild(cancel);
+    mask.appendChild(box);
+    mask.addEventListener('click', function (e) { if (e.target === mask) mask.remove(); });
+    document.body.appendChild(mask);
+  }
+
+  /* ---------- 编辑 ---------- */
+
+  function openEditor(index) {
+    state.current = index;
+    var page = state.pages[index];
+    $('listView').classList.add('hidden');
+    $('editView').classList.remove('hidden');
+    $('backBtn').classList.remove('hidden');
+    $('resetBtn').classList.remove('hidden');
+    $('title').textContent = '第 ' + (index + 1) + ' 页 / 共 ' + state.pages.length + ' 页';
+    syncControls();
+    drawStage();
+  }
+
+  function closeEditor() {
+    state.current = -1;
+    $('editView').classList.add('hidden');
+    $('listView').classList.remove('hidden');
+    $('backBtn').classList.add('hidden');
+    $('resetBtn').classList.add('hidden');
+    $('title').textContent = '证件扫描';
+    refreshList();
+  }
+
+  function currentPage() {
+    return state.current >= 0 ? state.pages[state.current] : null;
+  }
+
+  function syncControls() {
+    var page = currentPage();
+    if (!page) return;
+    var chips = $('filterRow').children;
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].classList.toggle('on', chips[i].getAttribute('data-filter') === page.filter);
+    }
+    $('flipH').classList.toggle('on', !!page.flipped);
+    SLIDERS.forEach(function (s) {
+      var input = $('s_' + s.key);
+      var out = $('v_' + s.key);
+      if (input) input.value = page.adjust[s.key];
+      if (out) out.textContent = String(Math.round(page.adjust[s.key]));
+    });
+  }
+
+  var stagePreview = null;
+  var previewTimer = 0;
+
+  function buildPreview() {
+    var page = currentPage();
+    if (!page) return null;
+    return renderView(page, 900);
+  }
+
+  function requestPreview() {
+    if (previewTimer) return;
+    previewTimer = setTimeout(function () {
+      previewTimer = 0;
+      stagePreview = buildPreview();
+      drawStage();
+    }, 90);
+  }
+
+  function drawStage() {
+    var canvas = $('stage');
+    var wrap = canvas.parentNode;
+    var W = wrap.clientWidth, H = wrap.clientHeight;
+    if (!W || !H) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!stagePreview) stagePreview = buildPreview();
+    if (!stagePreview) return;
+    var img = stagePreview;
+    var scale = Math.min(canvas.width / img.width, canvas.height / img.height) * 0.96;
+    var w = img.width * scale, h = img.height * scale;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+  }
+
+  /* ---------- 调边框 ---------- */
+
+  var crop = null;
+
+  function openCrop() {
+    var page = currentPage();
+    if (!page) return;
+    crop = { page: page, corners: page.corners.map(function (p) { return { x: p.x, y: p.y }; }), drag: -1 };
+    $('cropView').classList.remove('hidden');
+    requestAnimationFrame(drawCrop);
+  }
+
+  function closeCrop(apply) {
+    if (crop && apply) {
+      crop.page.corners = crop.corners;
+      crop.page.result = null;
+      crop.page.thumb = null;
+    }
+    crop = null;
+    $('cropView').classList.add('hidden');
+    stagePreview = null;
+    drawStage();
+  }
+
+  function cropGeometry() {
+    var canvas = $('cropStage');
+    var wrap = canvas.parentNode;
+    var W = canvas.clientWidth, H = canvas.clientHeight;
+    var img = crop.page.img;
+    var scale = Math.min(W / img.width, H / img.height) * 0.94;
+    var w = img.width * scale, h = img.height * scale;
+    return { W: W, H: H, x: (W - w) / 2, y: (H - h) / 2, w: w, h: h, img: img };
+  }
+
+  function drawCrop() {
+    if (!crop) return;
+    var canvas = $('cropStage');
+    var g = cropGeometry();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(g.W * dpr);
+    canvas.height = Math.round(g.H * dpr);
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, g.W, g.H);
+    ctx.drawImage(g.img, g.x, g.y, g.w, g.h);
+    ctx.imageSmoothingQuality = 'high';
+
+    var pts = crop.corners.map(function (p) { return [g.x + p.x * g.w, g.y + p.y * g.h]; });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, g.W, g.H);
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    pts.forEach(function (p) {
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], 16, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(42,87,214,.28)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#2a57d6';
+      ctx.stroke();
+    });
+  }
+
+  function cropPointerPosition(ev) {
+    var canvas = $('cropStage');
+    var rect = canvas.getBoundingClientRect();
+    return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+  }
+
+  function bindCropPointer() {
+    var canvas = $('cropStage');
+    canvas.addEventListener('pointerdown', function (ev) {
+      if (!crop) return;
+      var g = cropGeometry();
+      var pos = cropPointerPosition(ev);
+      var best = -1, bestDist = 34;
+      crop.corners.forEach(function (p, i) {
+        var px = g.x + p.x * g.w, py = g.y + p.y * g.h;
+        var d = Math.hypot(px - pos.x, py - pos.y);
+        if (d < bestDist) { bestDist = d; best = i; }
+      });
+      if (best >= 0) {
+        crop.drag = best;
+        canvas.setPointerCapture(ev.pointerId);
+        ev.preventDefault();
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('pointermove', function (ev) {
+      if (!crop || crop.drag < 0) return;
+      var g = cropGeometry();
+      var pos = cropPointerPosition(ev);
+      var x = (pos.x - g.x) / g.w;
+      var y = (pos.y - g.y) / g.h;
+      crop.corners[crop.drag] = { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+      drawCrop();
+      ev.preventDefault();
+    }, { passive: false });
+
+    function end(ev) {
+      if (!crop) return;
+      crop.drag = -1;
+      try { canvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+    }
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+  }
+
+  /* ---------- 全尺寸输出 ---------- */
+
+  function buildFull(page) {
+    return renderView(page, 2000);
+  }
+
+  function ensureResults(pages, done) {
+    var i = 0;
+    (function step() {
+      if (i >= pages.length) { done(); return; }
+      var page = pages[i];
+      if (!page.result) {
+        setBusy('渲染 ' + (i + 1) + ' / ' + pages.length);
+        try { page.result = buildFull(page); } catch (e) { page.result = null; }
+        page.thumb = null;
+      }
+      i++;
+      setTimeout(step, 16);
+    })();
+  }
+
+  function exportPdf() {
+    if (!state.pages.length) { toast('先添加照片'); return; }
+    setBusy('准备导出…');
+    ensureResults(state.pages.slice(), function () {
+      var images = [];
+      state.pages.forEach(function (page) {
+        var c = page.result || buildFull(page);
+        page.result = c;
+        images.push(c.toDataURL('image/jpeg', 0.9));
+      });
+      setBusy(null);
+      if (!images.length) { toast('导出失败，重试一次'); return; }
+      post('export', { images: images, name: defaultName() });
+    });
+  }
+
+  function defaultName() {
+    var d = new Date();
+    function two(n) { return n < 10 ? '0' + n : '' + n; }
+    return '扫描-' + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate())
+      + '-' + two(d.getHours()) + two(d.getMinutes());
+  }
+
+  /* ---------- 添加照片 ---------- */
+
+  function addFiles(files) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return;
+    setBusy('读取照片…');
+    var pending = list.length;
+    list.forEach(function (file) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var corners = detectCorners(img);
+          var page = {
+            id: ++state.seq,
+            img: img,
+            corners: corners,
+            filter: 'enhance',
+            adjust: Object.assign({}, DEFAULT_ADJUST),
+            turns: 0,
+            flipped: false,
+            result: null,
+            thumb: null
+          };
+          state.pages.push(page);
+        } catch (e) { /* skip */ }
+        pending--;
+        if (pending <= 0) { setBusy(null); refreshList(); }
+      };
+      img.onerror = function () {
+        pending--;
+        if (pending <= 0) { setBusy(null); toast('有照片读不出来'); refreshList(); }
+      };
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  /* ---------- 事件绑定 ---------- */
+
+  function bind() {
+    $('addBtn').addEventListener('click', function () { $('fileInput').click(); });
+    $('fileInput').addEventListener('change', function (ev) {
+      addFiles(ev.target.files);
+      ev.target.value = '';
+    });
+    $('exportBtn').addEventListener('click', exportPdf);
+    $('backBtn').addEventListener('click', closeEditor);
+
+    var chips = $('filterRow').children;
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].addEventListener('click', function (ev) {
+        var page = currentPage();
+        if (!page) return;
+        page.filter = ev.currentTarget.getAttribute('data-filter');
+        page.result = null;
+        syncControls();
+        requestPreview();
+      });
+    }
+
+    $('rotL').addEventListener('click', function () { rotatePage(-1); });
+    $('rotR').addEventListener('click', function () { rotatePage(1); });
+    $('flipH').addEventListener('click', function () {
+      var page = currentPage();
+      if (!page) return;
+      page.flipped = !page.flipped;
+      page.result = null;
+      syncControls();
+      requestPreview();
+    });
+
+    $('cropBtn').addEventListener('click', openCrop);
+    $('cropCancel').addEventListener('click', function () { closeCrop(false); });
+    $('cropDone').addEventListener('click', function () {
+      var had = crop && crop.page;
+      closeCrop(true);
+      if (had) { buildThumbSoon(had); }
+    });
+
+    $('applyPageBtn').addEventListener('click', function () {
+      var page = currentPage();
+      if (!page) return;
+      setBusy('正在生成…');
+      setTimeout(function () {
+        try { page.result = buildFull(page); page.thumb = null; } catch (e) {}
+        setBusy(null);
+        toast('已应用到本页');
+        makeThumb(page);
+      }, 20);
+    });
+
+    $('applyAllBtn').addEventListener('click', function () {
+      var page = currentPage();
+      if (!page) return;
+      var style = {
+        filter: page.filter,
+        adjust: Object.assign({}, page.adjust),
+        turns: page.turns,
+        flipped: page.flipped
+      };
+      setBusy('应用到全部…');
+      var i = 0;
+      (function step() {
+        if (i >= state.pages.length) {
+          setBusy(null);
+          toast('已套用到 ' + state.pages.length + ' 页');
+          return;
+        }
+        var target = state.pages[i];
+        target.filter = style.filter;
+        target.adjust = Object.assign({}, style.adjust);
+        target.turns = style.turns;
+        target.flipped = style.flipped;
+        target.result = null;
+        target.thumb = null;
+        i++;
+        setTimeout(step, 10);
+      })();
+    });
+
+    $('resetBtn').addEventListener('click', function () {
+      var page = currentPage();
+      if (!page) return;
+      page.filter = 'enhance';
+      page.adjust = Object.assign({}, DEFAULT_ADJUST);
+      page.turns = 0;
+      page.flipped = false;
+      page.result = null;
+      syncControls();
+      requestPreview();
+      toast('已重置');
+    });
+
+    window.addEventListener('resize', function () {
+      if (crop) drawCrop();
+      if (state.current >= 0) drawStage();
+    });
+  }
+
+  function buildThumbSoon(page) {
+    setTimeout(function () { makeThumb(page); }, 30);
+  }
+
+  function rotatePage(delta) {
+    var page = currentPage();
+    if (!page) return;
+    page.turns = ((page.turns + delta) % 4 + 4) % 4;
+    page.result = null;
+    syncControls();
+    requestPreview();
+  }
+
+  function buildSliders() {
+    var box = $('sliders');
+    SLIDERS.forEach(function (s) {
+      var row = document.createElement('div');
+      row.className = 'slider';
+
+      var head = document.createElement('div');
+      head.className = 'head';
+      var name = document.createElement('div');
+      name.textContent = s.label;
+      var value = document.createElement('span');
+      value.id = 'v_' + s.key;
+      value.textContent = '0';
+      var zero = document.createElement('button');
+      zero.className = 'zero';
+      zero.textContent = '归零';
+      zero.addEventListener('click', function () {
+        var page = currentPage();
+        if (!page) return;
+        page.adjust[s.key] = 0;
+        page.result = null;
+        syncControls();
+        requestPreview();
+      });
+      head.appendChild(name);
+      head.appendChild(value);
+      head.appendChild(zero);
+
+      var input = document.createElement('input');
+      input.type = 'range';
+      input.id = 's_' + s.key;
+      input.min = String(s.min);
+      input.max = String(s.max);
+      input.step = '1';
+      input.value = '0';
+      input.addEventListener('input', function () {
+        var page = currentPage();
+        if (!page) return;
+        page.adjust[s.key] = Number(input.value);
+        page.result = null;
+        value.textContent = input.value;
+        requestPreview();
+      });
+
+      row.appendChild(head);
+      row.appendChild(input);
+      box.appendChild(row);
+    });
+  }
+
+  bind();
+  buildSliders();
+  bindCropPointer();
+  refreshList();
+
+  window.addEventListener('load', function () { drawStage(); });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.current >= 0) drawStage();
+  });
+})();
+</script>
+</body>
+</html>

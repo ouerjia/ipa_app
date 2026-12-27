@@ -1,0 +1,167 @@
+const fs = require('fs');
+const { JSDOM } = require('jsdom');
+
+const html = fs.readFileSync(require('path').join(__dirname, '..', 'ToolBox', 'Scanner.html'), 'utf8');
+const messages = [];
+let fails = 0;
+function ok(name, cond, extra) {
+  if (cond) console.log('PASS ' + name + (extra ? ' ' + extra : ''));
+  else { fails++; console.log('FAIL ' + name + (extra ? ' ' + extra : '')); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'file:///Scanner.html' });
+const { window } = dom;
+const doc = window.document;
+
+// ---- 假 canvas 上下文（jsdom 无真渲染） ----
+function fakeContext(canvas) {
+  const ctx = {
+    canvas,
+    imageSmoothingQuality: 'high',
+    setTransform() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+    fillRect() {}, clearRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
+    rect() {}, arc() {}, fill() {}, stroke() {}, setLineDash() {},
+    drawImage() {},
+    createImageData(w, h) {
+      const d = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < d.length; i += 4) { d[i] = 200; d[i + 1] = 200; d[i + 2] = 200; d[i + 3] = 255; }
+      return { width: w, height: h, data: d };
+    },
+    getImageData(x, y, w, h) { return ctx.createImageData(w, h); },
+    putImageData() {}
+  };
+  return ctx;
+}
+window.HTMLCanvasElement.prototype.getContext = function () { return fakeContext(this); };
+window.HTMLCanvasElement.prototype.toDataURL = function () { return 'data:image/jpeg;base64,AAAA'; };
+
+// ---- 假 Image ----
+class FakeImage {
+  constructor() { this.width = 900; this.height = 1200; this.naturalWidth = 900; this.naturalHeight = 1200; }
+  set src(v) { this._src = v; setTimeout(() => { if (this.onload) this.onload(); }, 0); }
+  get src() { return this._src; }
+}
+window.Image = FakeImage;
+window.URL.createObjectURL = () => 'blob:fake';
+window.URL.revokeObjectURL = () => {};
+
+// ---- 假 webkit bridge ----
+window.webkit = { messageHandlers: { scan: { postMessage: (m) => messages.push(m) } } };
+
+const $ = (id) => doc.getElementById(id);
+const click = (el) => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+const visible = (id) => !$(id).classList.contains('hidden');
+
+(async function run() {
+  ok('初始空态可见', visible('empty'));
+  ok('导出按钮初始可用（点击会提示）', !!$('exportBtn'));
+
+  click($('addBtn'));
+  // 模拟用户选图
+  const input = $('fileInput');
+  const file = { name: 'a.jpg', type: 'image/jpeg' };
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await sleep(60);
+
+  ok('添加后生成 1 张页面卡', doc.querySelectorAll('.card').length === 1, 'cards=' + doc.querySelectorAll('.card').length);
+  ok('空态已隐藏', !visible('empty'));
+
+  // 打开编辑
+  click(doc.querySelector('.card'));
+  ok('编辑页打开', visible('editView') && !visible('listView'));
+  ok('标题显示页数', $('title').textContent.indexOf('第 1 页') >= 0, $('title').textContent);
+  ok('默认滤镜为增强', doc.querySelector('[data-filter="enhance"]').classList.contains('on'));
+  ok('滑杆渲染 6 个', doc.querySelectorAll('#sliders input[type=range]').length === 6);
+
+  // 滤镜切换必须有响应（这正是用户说点了没反应的地方）
+  const grayChip = doc.querySelector('[data-filter="gray"]');
+  click(grayChip);
+  await sleep(150);
+  ok('点灰度后选中态切换', grayChip.classList.contains('on')
+    && !doc.querySelector('[data-filter="enhance"]').classList.contains('on'));
+
+  const bwChip = doc.querySelector('[data-filter="bw"]');
+  click(bwChip);
+  await sleep(150);
+  ok('点黑白后选中态切换', bwChip.classList.contains('on'));
+
+  // 旋转
+  click($('rotR'));
+  await sleep(150);
+  ok('右转无异常且按钮仍在', !!$('rotR'));
+  click($('rotL'));
+  await sleep(150);
+  click($('flipH'));
+  await sleep(120);
+  ok('翻转按钮进入选中态', $('flipH').classList.contains('on'));
+
+  // 滑杆
+  const slider = $('s_contrast');
+  slider.value = '30';
+  slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await sleep(160);
+  ok('滑杆数值回显', $('v_contrast').textContent === '30', $('v_contrast').textContent);
+
+  // 归零
+  const zeroBtn = $('v_contrast').parentNode.querySelector('button.zero');
+  click(zeroBtn);
+  await sleep(160);
+  ok('归零按钮生效', $('v_contrast').textContent === '0', $('v_contrast').textContent);
+
+  // 调边框
+  click($('cropBtn'));
+  ok('调边框层打开', visible('cropView'));
+  click($('cropDone'));
+  await sleep(60);
+  ok('完成调边框后回到编辑页', !visible('cropView') && visible('editView'));
+
+  // 应用到本页
+  click($('applyPageBtn'));
+  await sleep(120);
+  ok('应用到本页有提示', $('toast').textContent.indexOf('本页') >= 0, $('toast').textContent);
+  ok('忙碌遮罩已收起', !visible('busy'));
+
+  // 应用到全部
+  click($('applyAllBtn'));
+  await sleep(150);
+  ok('应用到全部有提示', $('toast').textContent.indexOf('全部') >= 0 || $('toast').textContent.indexOf('套用') >= 0, $('toast').textContent);
+
+  // 重置
+  click($('resetBtn'));
+  await sleep(120);
+  ok('重置后滤镜回增强', doc.querySelector('[data-filter="enhance"]').classList.contains('on'));
+
+  // 返回列表 + 换页顺序菜单
+  click($('backBtn'));
+  await sleep(30);
+  ok('返回列表', visible('listView') && !visible('editView'));
+
+  click(doc.querySelector('.card .more'));
+  ok('页面菜单弹出', !!$('sheet'));
+  const menuButtons = $('sheet').querySelectorAll('button');
+  ok('菜单含删除项', Array.prototype.some.call(menuButtons, (b) => b.textContent === '删除这页'));
+  click(Array.prototype.find.call(menuButtons, (b) => b.className === 'cancel'));
+  ok('菜单可取消', !$('sheet'));
+
+  // 导出
+  click($('exportBtn'));
+  await sleep(400);
+  const exp = messages.find((m) => m.type === 'export');
+  ok('导出事件已发到原生层', !!exp);
+  ok('导出包含 1 张图', exp && exp.images && exp.images.length === 1);
+  ok('导出图片为 dataURL', exp && /^data:image\/jpeg;base64,/.test(exp.images[0]));
+  ok('导出文件名带扫描前缀', exp && exp.name && exp.name.indexOf('扫描-') === 0, exp && exp.name);
+
+  // 再删一页，确认列表回到空态
+  click(doc.querySelector('.card .more'));
+  const delBtn = Array.prototype.find.call($('sheet').querySelectorAll('button'), (b) => b.textContent === '删除这页');
+  click(delBtn);
+  await sleep(30);
+  ok('删除后列表回空态', doc.querySelectorAll('.card').length === 0 && visible('empty'));
+
+  console.log(fails ? 'FAILED ' + fails : 'ALL GREEN');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error('EXCEPTION', e); process.exit(1); });
+
