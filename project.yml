@@ -21,8 +21,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ouerjia.toolbox
         PRODUCT_NAME: ToolBox
-        MARKETING_VERSION: "1.4"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "1.5"
+        CURRENT_PROJECT_VERSION: "7"
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
@@ -30,8 +30,8 @@ targets:
       path: ToolBox/Info.plist
       properties:
         CFBundleDisplayName: 随身工具
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.5"
+        CFBundleVersion: "7"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

@@ -176,6 +176,17 @@ struct HomeView: View {
                     CompactTile(emoji: "🧾", title: "证件扫描", caption: "拉正 · 滤镜 · 出 PDF", tint: T.strong)
                 }
                 .buttonStyle(.plain)
+
+                NavigationLink { PythonRefView() } label: {
+                    CompactTile(emoji: "🐍", title: "Python 速查", caption: "语法 · 片段 · 自建", tint: T.accentLight)
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink { HolidayView() } label: {
+                    CompactTile(emoji: "📅", title: "节日日历", caption: nextFestival.map { "下一个 \($0.name)" } ?? "全年节日",
+                                tint: T.fair)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
