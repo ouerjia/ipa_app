@@ -1,17 +1,26 @@
 import SwiftUI
+import UIKit
 
 /// 证件扫描：编辑界面与像素处理全部在 Scanner.html（JS + Canvas）里完成，
 /// 原生层只做容器、PDF 生成、预览 / 重命名 / 分享。
+enum ScanSheet: String, Identifiable {
+    case camera, library, result
+    var id: String { rawValue }
+}
+
 struct ScanDocView: View {
     @State private var result: PdfResult?
     @State private var fileName = ""
     @State private var quality: Double = 0.8
-    @State private var showResult = false
+    @State private var activeSheet: ScanSheet?
     @State private var exportURL: URL?
     @State private var busy = false
     @State private var tip: String?
     @State private var errorText: String?
     @State private var lastImages: [UIImage] = []
+    @StateObject private var webRef = ScanWebRef()
+    @State private var askSource = false
+
     private let store = ScanStore.shared
 
     private var exportBinding: Binding<ExportTarget?> {
@@ -22,14 +31,46 @@ struct ScanDocView: View {
     }
 
     var body: some View {
-        ScanWebView(store: store, onExport: handleExport, onToast: showTip)
+        ScanWebView(store: store,
+                    webRef: webRef,
+                    onPick: { askSource = true },
+                    onExport: handleExport,
+                    onToast: showTip)
             .ignoresSafeArea(.container, edges: .bottom)
             .background(T.page)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .overlay(alignment: .bottom) { toastBar }
             .overlay { busyOverlay }
-            .sheet(isPresented: $showResult) { resultSheet }
+            .confirmationDialog("添加照片", isPresented: $askSource, titleVisibility: .visible) {
+                Button("拍照") { activeSheet = .camera }
+                Button("从相册选择") { activeSheet = .library }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("拍一张，或从相册里选已经拍好的")
+            }
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .camera:
+                    CameraPicker(
+                        onImages: { images in
+                            activeSheet = nil
+                            webRef.send(images)
+                        },
+                        onCancel: { activeSheet = nil }
+                    )
+                case .library:
+                    LibraryPicker(
+                        onImages: { images in
+                            activeSheet = nil
+                            webRef.send(images)
+                        },
+                        onCancel: { activeSheet = nil }
+                    )
+                case .result:
+                    resultSheet
+                }
+            }
     }
 
     // MARK: 轻提示
@@ -98,7 +139,7 @@ struct ScanDocView: View {
                 DispatchQueue.main.async {
                     result = PdfResult(url: url, pages: images.count)
                     busy = false
-                    showResult = true
+                    activeSheet = .result
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -202,7 +243,7 @@ struct ScanDocView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭") { showResult = false }
+                    Button("关闭") { activeSheet = nil }
                 }
             }
             .sheet(item: exportBinding) { target in

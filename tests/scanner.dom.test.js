@@ -58,6 +58,7 @@ const visible = (id) => !$(id).classList.contains('hidden');
   ok('导出按钮初始可用（点击会提示）', !!$('exportBtn'));
 
   click($('addBtn'));
+  ok('点添加照片会请原生层出面（走中文拍照/相册菜单）', messages.some((m) => m.type === 'pick'));
   // 模拟用户选图
   const input = $('fileInput');
   const file = { name: 'a.jpg', type: 'image/jpeg' };
@@ -184,6 +185,21 @@ const visible = (id) => !$(id).classList.contains('hidden');
   ok('存档页参数还原（灰度 + 右转标记）',
     (doc.querySelector('.card .tag') || {}).textContent === '灰度 ↻',
     (doc.querySelector('.card .tag') || {}).textContent);
+
+  // ---- 原生层回灌（拍完照 / 选完相册） ----
+  const before = messages.length;
+  window.__scanAdd('data:image/jpeg;base64,BBBB');
+  await sleep(60);
+  ok('原生回灌的照片能加进来', doc.querySelectorAll('.card').length === 2,
+    'cards=' + doc.querySelectorAll('.card').length);
+  const added = messages.slice(before).filter((m) => m.type === 'persist');
+  ok('回灌的照片也写了存档', added.length > 0 && !!added[0].source);
+
+  // 默认参数应是「文档扫描」风格，不是原图裸样
+  const p = JSON.parse(added[0].settings);
+  ok('默认带文档扫描参数（增强 + 去阴影/纸白/锐化）',
+    p.filter === 'enhance' && p.adjust.shadow >= 50 && p.adjust.whiten >= 50 && p.adjust.sharpen >= 20,
+    JSON.stringify(p.adjust));
 
   console.log(fails ? 'FAILED ' + fails : 'ALL GREEN');
   process.exit(fails ? 1 : 0);

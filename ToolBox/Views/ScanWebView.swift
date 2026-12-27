@@ -6,6 +6,8 @@ import WebKit
 /// Swift 负责装容器、把页库存到沙盒（ScanStore）、接导出并出 PDF。
 struct ScanWebView: UIViewRepresentable {
     var store: ScanStore
+    var webRef: ScanWebRef
+    var onPick: () -> Void
     var onExport: ([UIImage], String) -> Void
     var onToast: (String) -> Void
 
@@ -22,6 +24,7 @@ struct ScanWebView: UIViewRepresentable {
         web.allowsBackForwardNavigationGestures = false
         web.navigationDelegate = context.coordinator
 
+        webRef.web = web
         if let url = Self.scannerURL() {
             web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
@@ -79,6 +82,9 @@ struct ScanWebView: UIViewRepresentable {
                   let type = body["type"] as? String else { return }
 
             switch type {
+            case "pick":
+                parent.onPick()
+
             case "export":
                 let raw = body["images"] as? [String] ?? []
                 let name = body["name"] as? String ?? "扫描件"
