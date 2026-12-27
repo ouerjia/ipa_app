@@ -36,7 +36,7 @@ struct HomeView: View {
                     }
                 }
 
-                Text("证件扫描、图片转 PDF、视频转 GIF、节日日历，全部在本机完成，不联网。")
+                Text("文档扫描、图片转 PDF、视频转 GIF、节日日历，全部在本机完成，不联网。")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 2)

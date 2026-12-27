@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>证件扫描</title>
+<title>文档扫描</title>
 <style>
   :root { --accent:#2a57d6; --accent-soft:rgba(42,87,214,.16); }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -91,14 +91,14 @@
 <div id="app">
   <header>
     <button id="backBtn" class="hidden">‹ 页面</button>
-    <div id="title">证件扫描</div>
+    <div id="title">文档扫描</div>
     <button id="resetBtn" class="hidden">重置</button>
   </header>
 
   <main id="listView">
     <div id="empty">
       <b>还没有页面</b>
-      点下面「添加照片」，从相册选或直接拍一张。自动找边后可以再手动校正四角。
+      点下面「添加照片」，从相册选或直接拍一张。自动找边后可以再手动校正四角；页面会留在本机，下次进来还在，可随时删页或改参数。
     </div>
     <div id="grid"></div>
     <div id="listActions">
@@ -832,7 +832,7 @@
     $('listView').classList.remove('hidden');
     $('backBtn').classList.add('hidden');
     $('resetBtn').classList.add('hidden');
-    $('title').textContent = '证件扫描';
+    $('title').textContent = '文档扫描';
     refreshList();
   }
 
