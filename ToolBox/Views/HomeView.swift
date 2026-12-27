@@ -1,5 +1,16 @@
 import SwiftUI
 
+// MARK: - 布局尺度：全局只用这一套数字
+
+enum M {
+    static let screen: CGFloat = 16
+    static let gap: CGFloat = 22
+    static let cardRadius: CGFloat = 18
+    static let innerRadius: CGFloat = 12
+    static let cardPadding: CGFloat = 16
+    static let rowHeight: CGFloat = 52
+}
+
 struct HomeView: View {
     @EnvironmentObject private var profiles: ProfileStore
     @EnvironmentObject private var settings: SettingsStore
@@ -13,104 +24,63 @@ struct HomeView: View {
         Array(profiles.items.prefix(3))
     }
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: M.gap) {
                 header
-
-                NavigationLink { ScanView() } label: {
-                    heroCard
-                }
-                .buttonStyle(.plain)
-
-                SectionLabel("工具")
-                LazyVGrid(columns: columns, spacing: 12) {
-                    NavigationLink { ProfilesView() } label: {
-                        ToolTile(emoji: "🗂️", title: "设备档案",
-                                 subtitle: "\(profiles.items.count) 台已记录",
-                                 tint: T.purple)
-                    }
-                    .buttonStyle(.plain)
-
-                    NavigationLink { GifView() } label: {
-                        ToolTile(emoji: "🎞️", title: "视频转 GIF",
-                                 subtitle: "选段 · 调帧率",
-                                 tint: T.orange)
-                    }
-                    .buttonStyle(.plain)
-
-                    NavigationLink { HolidayView() } label: {
-                        ToolTile(emoji: "📅", title: "节日日历",
-                                 subtitle: nextFestival.map { "下一个 \($0.name)" } ?? "全年节日",
-                                 tint: T.strong)
-                    }
-                    .buttonStyle(.plain)
-
-                    NavigationLink { SettingsView() } label: {
-                        ToolTile(emoji: "⚙️", title: "设置",
-                                 subtitle: settings.appearance.label,
-                                 tint: T.accent)
-                    }
-                    .buttonStyle(.plain)
-                }
+                heroCTA
+                toolStrip
 
                 if !recent.isEmpty {
-                    SectionLabel("最近记录", trailing: "\(profiles.items.count) 台")
-                    VStack(spacing: 10) {
-                        ForEach(recent) { profile in
-                            NavigationLink {
-                                DeviceView(address: profile.address,
-                                           name: profile.title,
-                                           kind: DeviceKind.from(profile.kind))
-                            } label: {
-                                ProfileRow(profile: profile)
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionLabel("最近记录", trailing: "共 \(profiles.items.count) 台")
+                        Card(padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(recent.enumerated()), id: \.element.id) { index, profile in
+                                    NavigationLink {
+                                        DeviceView(address: profile.address,
+                                                   name: profile.title,
+                                                   kind: DeviceKind.from(profile.kind))
+                                    } label: {
+                                        RecentRow(profile: profile)
+                                    }
+                                    .buttonStyle(.plain)
+                                    if index < recent.count - 1 {
+                                        Divider().padding(.leading, 62)
+                                    }
+                                }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
 
                 if let festival = nextFestival {
-                    SectionLabel("下一个节日")
-                    Card {
-                        HStack(spacing: 14) {
-                            EmojiBadge(festival.emoji, size: 46, tint: T.strong)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(festival.name).font(.system(size: 16, weight: .semibold))
-                                Text("\(festival.dateText) · \(festival.weekdayText) · \(festival.note)")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            VStack(spacing: 0) {
-                                Text("\(max(0, festival.daysFrom(Date())))")
-                                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                                    .foregroundStyle(T.accent)
-                                Text("天后").font(.system(size: 10)).foregroundStyle(.secondary)
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionLabel("下一个节日")
+                        FestivalCard(festival: festival)
                     }
                 }
 
-                Text("蓝牙扫描、设备档案、视频转 GIF、节日日历，全部在本地完成，不上传任何数据。")
+                Text("蓝牙扫描、设备档案、视频转 GIF、节日日历，全部在本机完成，不联网。")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
-                    .padding(.top, 4)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 2)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 28)
+            .padding(.horizontal, M.screen)
+            .padding(.top, 4)
+            .padding(.bottom, 32)
         }
         .background(T.page)
         .navigationTitle("随身工具")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showSettings = true
                 } label: {
-                    Image(systemName: "slider.horizontal.3")
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(T.accent)
                 }
             }
         }
@@ -119,15 +89,17 @@ struct HomeView: View {
         }
     }
 
+    // 页头：问候语小字 + 主标题，右侧不再放重复入口
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(greeting)
-                .font(.system(size: 13, weight: .medium))
+        VStack(alignment: .leading, spacing: 3) {
+            Text(greeting + "，今天")
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text("今天想做点什么")
-                .font(.system(size: 24, weight: .bold))
+            Text("想做点什么")
+                .font(.system(size: 28, weight: .bold))
+                .tracking(-0.4)
         }
-        .padding(.top, 6)
+        .padding(.top, 8)
     }
 
     private var greeting: String {
@@ -139,81 +111,170 @@ struct HomeView: View {
         return "晚上好"
     }
 
-    private var heroCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                EmojiBadge("📡", size: 40, tint: .white)
-                Spacer()
-                Text("BLE")
-                    .font(.system(size: 10, weight: .bold))
-                    .kerning(1)
-                    .foregroundStyle(.white.opacity(0.75))
+    // 主行动：一张通栏卡片，左文右箭头，下方带两个统计
+    private var heroCTA: some View {
+        NavigationLink { ScanView() } label: {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("扫描周边蓝牙")
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(.white)
+                        Text("看信号、认类型、读服务，一键归档")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    Spacer(minLength: 12)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.white.opacity(0.18), in: Circle())
+                }
+
+                HStack(spacing: 18) {
+                    StatChip(value: "\(profiles.items.count)", unit: "台已归档")
+                    Rectangle()
+                        .fill(.white.opacity(0.22))
+                        .frame(width: 1, height: 22)
+                    StatChip(value: "\(profiles.items.filter { $0.favorite }.count)", unit: "台星标")
+                    Spacer()
+                }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("扫描周边蓝牙")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
-                Text("看信号、猜类型、读服务，一键存进档案")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.82))
+            .padding(18)
+            .background(T.hero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // 工具条：三格等宽，信息量比 2×2 网格更轻
+    private var toolStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel("工具")
+
+            HStack(spacing: 10) {
+                NavigationLink { ProfilesView() } label: {
+                    CompactTile(emoji: "🗂️", title: "档案", caption: "本地记录", tint: T.purple)
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink { GifView() } label: {
+                    CompactTile(emoji: "🎞️", title: "转 GIF", caption: "视频截段", tint: T.orange)
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink { HolidayView() } label: {
+                    CompactTile(emoji: "📅", title: "节日", caption: nextFestival?.name ?? "全年",
+                                tint: T.strong)
+                }
+                .buttonStyle(.plain)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(T.hero, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 
-struct ToolTile: View {
+struct StatChip: View {
+    let value: String
+    let unit: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(value)
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+            Text(unit)
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.72))
+        }
+    }
+}
+
+struct CompactTile: View {
     let emoji: String
     let title: String
-    let subtitle: String
+    let caption: String
     var tint: Color = T.accent
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            EmojiBadge(emoji, size: 38, tint: tint)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .semibold))
-                Text(subtitle)
-                    .font(.system(size: 11))
+        VStack(alignment: .leading, spacing: 8) {
+            Text(emoji)
+                .font(.system(size: 17))
+                .frame(width: 32, height: 32)
+                .background(tint.opacity(0.13),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(caption)
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(T.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(12)
+        .background(T.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
-struct ProfileRow: View {
+struct RecentRow: View {
     let profile: Profile
 
     var body: some View {
-        Card(padding: 14) {
-            HStack(spacing: 12) {
-                EmojiBadge(DeviceKind.from(profile.kind).emoji, size: 40)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(profile.title)
-                            .font(.system(size: 15, weight: .semibold))
-                            .lineLimit(1)
-                        if profile.favorite {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 10))
-                                .foregroundStyle(T.fair)
-                        }
+        HStack(spacing: 12) {
+            EmojiBadge(DeviceKind.from(profile.kind).emoji, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(profile.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(1)
+                    if profile.favorite {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(T.fair)
                     }
-                    Text(DeviceKind.from(profile.kind).label + " · " + shortAddress(profile.address))
+                }
+                Text("\(DeviceKind.from(profile.kind).label) · \(shortAddress(profile.address))")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: M.rowHeight)
+        .contentShape(Rectangle())
+    }
+}
+
+struct FestivalCard: View {
+    let festival: Festival
+
+    var body: some View {
+        Card(padding: 14) {
+            HStack(spacing: 14) {
+                EmojiBadge(festival.emoji, size: 44, tint: T.strong)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(festival.name)
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("\(festival.dateText) · \(festival.weekdayText) · \(festival.note)")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 8)
+                VStack(spacing: -2) {
+                    Text("\(max(0, festival.daysFrom(Date())))")
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundStyle(T.accent)
+                    Text("天后")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

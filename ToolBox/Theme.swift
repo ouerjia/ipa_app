@@ -30,7 +30,7 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background(T.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(T.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -44,18 +44,17 @@ struct SectionLabel: View {
     }
 
     var body: some View {
-        HStack {
-            Text(text.uppercased())
-                .font(.system(size: 12, weight: .semibold))
-                .kerning(0.6)
+        HStack(alignment: .firstTextBaseline) {
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+                .kerning(0.8)
                 .foregroundStyle(.secondary)
-            Spacer()
+            Spacer(minLength: 8)
             if let trailing {
-                Text(trailing).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(trailing).font(.system(size: 11)).foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 4)
+        .padding(.horizontal, 2)
     }
 }
 

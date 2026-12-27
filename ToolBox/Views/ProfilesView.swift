@@ -17,57 +17,56 @@ struct ProfilesView: View {
     }
 
     var body: some View {
-        List {
-            if filtered.isEmpty {
-                Section {
-                    VStack(spacing: 8) {
-                        Image(systemName: "tray")
-                            .font(.system(size: 26))
-                            .foregroundStyle(.tertiary)
-                        Text(profiles.items.isEmpty ? "还没有档案，扫描后点星标即可收藏" : "没有匹配的档案")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 26)
-                    .listRowBackground(Color.clear)
-                }
-            } else {
-                Section {
-                    ForEach(filtered) { profile in
-                        NavigationLink {
-                            DeviceView(address: profile.address,
-                                       name: profile.title,
-                                       kind: DeviceKind.from(profile.kind))
-                        } label: {
-                            ProfileRow(profile: profile)
-                                .padding(.vertical, 2)
-                        }
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                profiles.remove(profile.address)
-                            } label: {
-                                Label("删除", systemImage: "trash")
+        ScrollView {
+            VStack(alignment: .leading, spacing: M.gap) {
+                if filtered.isEmpty {
+                    emptyState
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionLabel("全部档案", trailing: "\(filtered.count) 台")
+                        Card(padding: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(filtered.enumerated()), id: \.element.id) { index, profile in
+                                    NavigationLink {
+                                        DeviceView(address: profile.address,
+                                                   name: profile.title,
+                                                   kind: DeviceKind.from(profile.kind))
+                                    } label: {
+                                        ProfileListRow(profile: profile)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        Button {
+                                            profiles.toggleFavorite(profile.address)
+                                        } label: {
+                                            Label(profile.favorite ? "取消星标" : "加星标",
+                                                  systemImage: profile.favorite ? "star.slash" : "star")
+                                        }
+                                        Button(role: .destructive) {
+                                            profiles.remove(profile.address)
+                                        } label: {
+                                            Label("删除", systemImage: "trash")
+                                        }
+                                    }
+                                    if index < filtered.count - 1 {
+                                        Divider().padding(.leading, 62)
+                                    }
+                                }
                             }
                         }
-                        .swipeActions(edge: .leading) {
-                            Button {
-                                profiles.toggleFavorite(profile.address)
-                            } label: {
-                                Label(profile.favorite ? "取消星标" : "星标",
-                                      systemImage: profile.favorite ? "star.slash" : "star")
-                            }
-                            .tint(T.fair)
-                        }
                     }
-                } header: {
-                    Text("共 \(filtered.count) 台")
+
+                    Text("左滑或长按一行可以加星标、删除。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 2)
                 }
             }
+            .padding(.horizontal, M.screen)
+            .padding(.top, 6)
+            .padding(.bottom, 30)
         }
-        .listStyle(.insetGrouped)
+        .background(T.page)
         .searchable(text: $query, prompt: "搜名称、备注、类型")
         .navigationTitle("设备档案")
         .navigationBarTitleDisplayMode(.inline)
@@ -101,5 +100,56 @@ struct ProfilesView: View {
                 }
             }
         }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "tray")
+                .font(.system(size: 30))
+                .foregroundStyle(.tertiary)
+            Text(profiles.items.isEmpty ? "还没有档案" : "没有匹配的档案")
+                .font(.system(size: 15, weight: .semibold))
+            Text(profiles.items.isEmpty ? "扫描设备后点右上角星标，就能存进这里" : "换个关键词试试")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+    }
+}
+
+struct ProfileListRow: View {
+    let profile: Profile
+
+    var body: some View {
+        HStack(spacing: 12) {
+            EmojiBadge(DeviceKind.from(profile.kind).emoji, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(profile.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(1)
+                    if profile.favorite {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(T.fair)
+                    }
+                }
+                Text(profile.note.isEmpty
+                     ? "\(DeviceKind.from(profile.kind).label) · \(shortAddress(profile.address))"
+                     : profile.note)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: M.rowHeight)
+        .contentShape(Rectangle())
     }
 }

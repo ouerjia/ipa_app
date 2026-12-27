@@ -49,11 +49,12 @@ struct HolidayView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 8)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 4, leading: M.screen, bottom: 8, trailing: M.screen))
                 } header: {
                     Text("最近的一个")
+                        .font(.system(size: 11, weight: .semibold))
                 }
             }
 

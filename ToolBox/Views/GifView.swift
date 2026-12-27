@@ -21,7 +21,7 @@ struct GifView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 sourceCard
                 if info != nil {
                     rangeCard
@@ -35,10 +35,11 @@ struct GifView: View {
                     Text(errorText)
                         .font(.system(size: 12))
                         .foregroundStyle(T.weak)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 2)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, M.screen)
+            .padding(.top, 6)
             .padding(.bottom, 30)
         }
         .background(T.page)
