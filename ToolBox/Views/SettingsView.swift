@@ -39,8 +39,11 @@ struct SettingsView: View {
                     Text(cacheText).foregroundStyle(.secondary)
                 }
                 Button(role: .destructive) {
-                    scanStore.clear()
-                    tip = "已清空扫描缓存"
+                    if let issue = scanStore.clear() {
+                        tip = issue
+                    } else {
+                        tip = "已清空扫描缓存"
+                    }
                 } label: {
                     Text("清除缓存")
                 }
@@ -48,6 +51,8 @@ struct SettingsView: View {
 
                 if let tip {
                     Text(tip).font(.system(size: 12)).foregroundStyle(.secondary)
+                } else if let issue = scanStore.lastIssue {
+                    Text(issue).font(.system(size: 12)).foregroundStyle(T.weak)
                 }
             } header: {
                 Text("缓存")
@@ -67,7 +72,7 @@ struct SettingsView: View {
                 HStack {
                     Text("版本")
                     Spacer()
-                    Text("2.3 (16)").foregroundStyle(.secondary)
+                    Text("2.4 (17)").foregroundStyle(.secondary)
                 }
                 Text("随身工具 · 文档扫描 / 图片转 PDF / 视频转 GIF / 节日日历")
                     .font(.system(size: 11))
@@ -76,7 +81,7 @@ struct SettingsView: View {
                 Text("全部功能在本机完成，不联网、不上传。")
             }
         }
-        .onAppear { scanStore.reload() }
+        .onAppear { if let issue = scanStore.reload() { tip = issue } }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

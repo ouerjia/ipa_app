@@ -31,6 +31,8 @@ struct PdfView: View {
     @State private var errorText: String?
     @State private var tip: String?
     @State private var exportURL: URL?
+    /// 每次生成 / 导入都换一个新序号，回来的结果对不上号就丢掉，避免旧任务覆盖新状态
+    @State private var jobToken = UUID()
 
     private let columns = [GridItem(.flexible(), spacing: 10),
                            GridItem(.flexible(), spacing: 10),
@@ -71,6 +73,11 @@ struct PdfView: View {
         )) { target in
             DocumentExporter(url: target.url)
                 .ignoresSafeArea()
+        }
+        .onDisappear {
+            // 离开页面就把在跑的活儿作废，回来不会看到上次的旧结果
+            jobToken = UUID()
+            busy = false
         }
     }
 
@@ -174,15 +181,23 @@ struct PdfView: View {
     }
 
     private func importPicked(_ items: [PhotosPickerItem]) async {
+        let token = UUID()
+        jobToken = token
         busy = true
+        var failed = 0
         for item in items {
+            if jobToken != token { return }        // 已经离开这个页面
             guard let data = try? await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: data) else { continue }
+                  let image = UIImage(data: data) else {
+                failed += 1
+                continue
+            }
             pages.append(PdfPageItem(image: image))
         }
         busy = false
         picked = []
         result = nil
+        errorText = failed > 0 ? "有 \(failed) 张照片读不出来，已跳过" : nil
         if fileName.isEmpty {
             let f = DateFormatter()
             f.dateFormat = "yyyyMMdd-HHmm"
@@ -276,24 +291,32 @@ struct PdfView: View {
     }
 
     private func generate() {
+        guard !busy else { return }
         errorText = nil
         tip = nil
         let name = PdfMaker.sanitize(fileName)
         fileName = name
         busy = true
+        let token = UUID()
+        jobToken = token
         let images = pages.map { $0.image }
         let options = PdfOptions(pageSize: pageSize, margin: margin, quality: quality)
         DispatchQueue.global(qos: .userInitiated).async {
+            var outcome: Result<URL, Error>
             do {
-                let url = try PdfMaker.make(images: images, options: options, fileName: name)
-                DispatchQueue.main.async {
-                    result = PdfResult(url: url, pages: images.count)
-                    busy = false
-                }
+                outcome = .success(try PdfMaker.make(images: images, options: options, fileName: name))
             } catch {
-                DispatchQueue.main.async {
+                outcome = .failure(error)
+            }
+            DispatchQueue.main.async {
+                // 页面已经关掉或者又发起了新任务：这次结果作废
+                guard jobToken == token else { return }
+                busy = false
+                switch outcome {
+                case .success(let url):
+                    result = PdfResult(url: url, pages: images.count)
+                case .failure(let error):
                     errorText = error.localizedDescription
-                    busy = false
                 }
             }
         }
@@ -364,8 +387,12 @@ struct PdfView: View {
             tip = "名称没有变化"
             return
         }
+        // 别先删目标：目标已存在就提示换个名字，原文件保持不动
+        if FileManager.default.fileExists(atPath: target.path) {
+            tip = "已经有同名文件了，换个名字再试"
+            return
+        }
         do {
-            try? FileManager.default.removeItem(at: target)
             try FileManager.default.moveItem(at: current.url, to: target)
             current.url = target
             result = current
@@ -373,7 +400,7 @@ struct PdfView: View {
             tip = "已重命名为 \(target.lastPathComponent)"
             errorText = nil
         } catch {
-            errorText = "重命名失败，重新生成一次即可"
+            errorText = "重命名失败：\(error.localizedDescription)"
         }
     }
 }

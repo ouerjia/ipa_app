@@ -99,15 +99,23 @@ struct ScanWebView: UIViewRepresentable {
                 guard let id = body["id"] as? String,
                       let settings = body["settings"] as? String else { return }
                 let image = (body["source"] as? String).flatMap { decode($0) }
-                parent.store.save(id: id,
-                                  settings: settings,
-                                  imageData: image?.jpegData(compressionQuality: 0.86))
+                if let issue = parent.store.save(id: id,
+                                                 settings: settings,
+                                                 imageData: image?.jpegData(compressionQuality: 0.86)) {
+                    parent.onToast(issue)
+                }
 
             case "delete":
-                if let id = body["id"] as? String { parent.store.delete(id: id) }
+                if let id = body["id"] as? String,
+                   let issue = parent.store.delete(id: id) {
+                    parent.onToast(issue)
+                }
 
             case "order":
-                if let ids = body["ids"] as? [String] { parent.store.reorder(ids: ids) }
+                if let ids = body["ids"] as? [String],
+                   let issue = parent.store.reorder(ids: ids) {
+                    parent.onToast(issue)
+                }
 
             case "toast":
                 parent.onToast(body["text"] as? String ?? "")

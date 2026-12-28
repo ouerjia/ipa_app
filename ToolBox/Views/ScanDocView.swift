@@ -20,6 +20,8 @@ struct ScanDocView: View {
     @State private var lastImages: [UIImage] = []
     @StateObject private var webRef = ScanWebRef()
     @State private var askSource = false
+    /// 每次生成换序号，旧结果回来对不上号就丢掉
+    @State private var jobToken = UUID()
 
     private let store = ScanStore.shared
 
@@ -57,7 +59,8 @@ struct ScanDocView: View {
                             activeSheet = nil
                             webRef.send(images)
                         },
-                        onCancel: { activeSheet = nil }
+                        onCancel: { activeSheet = nil },
+                        onError: { message in showTip(message) }
                     )
                 case .library:
                     LibraryPicker(
@@ -65,11 +68,17 @@ struct ScanDocView: View {
                             activeSheet = nil
                             webRef.send(images)
                         },
-                        onCancel: { activeSheet = nil }
+                        onCancel: { activeSheet = nil },
+                        onError: { message in showTip(message) }
                     )
                 case .result:
                     resultSheet
                 }
+            }
+            .onDisappear {
+                // 离开扫描页：在跑的生成作废
+                jobToken = UUID()
+                busy = false
             }
     }
 
@@ -126,25 +135,32 @@ struct ScanDocView: View {
     }
 
     private func build(images: [UIImage]) {
+        guard !images.isEmpty, !busy else { return }
         busy = true
         let name = PdfMaker.sanitize(fileName.isEmpty ? "扫描件" : fileName)
         let quality = quality
+        let token = UUID()
+        jobToken = token
         DispatchQueue.global(qos: .userInitiated).async {
+            var outcome: Result<URL, Error>
             do {
-                let url = try PdfMaker.make(images: images,
-                                            options: PdfOptions(pageSize: .a4Portrait,
-                                                                margin: 16,
-                                                                quality: quality),
-                                            fileName: name)
-                DispatchQueue.main.async {
-                    result = PdfResult(url: url, pages: images.count)
-                    busy = false
-                    activeSheet = .result
-                }
+                outcome = .success(try PdfMaker.make(images: images,
+                                                     options: PdfOptions(pageSize: .a4Portrait,
+                                                                         margin: 16,
+                                                                         quality: quality),
+                                                     fileName: name))
             } catch {
-                DispatchQueue.main.async {
-                    errorText = error.localizedDescription
-                    busy = false
+                outcome = .failure(error)
+            }
+            DispatchQueue.main.async {
+                guard jobToken == token else { return }
+                busy = false
+                switch outcome {
+                case .success(let url):
+                    result = PdfResult(url: url, pages: images.count)
+                    activeSheet = .result
+                case .failure(let error):
+                    errorText = "PDF 没生成出来：\(error.localizedDescription)"
                 }
             }
         }
@@ -260,15 +276,18 @@ struct ScanDocView: View {
             tip = "名称没有变化"
             return
         }
+        if FileManager.default.fileExists(atPath: target.path) {
+            tip = "已经有同名文件了，换个名字再试"
+            return
+        }
         do {
-            try? FileManager.default.removeItem(at: target)
             try FileManager.default.moveItem(at: current.url, to: target)
             current.url = target
             result = current
             fileName = target.deletingPathExtension().lastPathComponent
             tip = "已重命名为 \(target.lastPathComponent)"
         } catch {
-            tip = "重命名失败，重新生成一次即可"
+            tip = "重命名失败：\(error.localizedDescription)"
         }
     }
 }

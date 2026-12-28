@@ -412,7 +412,7 @@
     { key: 'saturation', label: '饱和度', min: -100, max: 100 }
   ];
 
-  var state = { pages: [], current: -1, crop: null, seq: 0 };
+  var state = { pages: [], current: -1, crop: null, seq: 0, exporting: false, exportToken: 0 };
 
   function post(type, payload) {
     try {
@@ -1193,42 +1193,58 @@
   function ensureResults(pages, done) {
     var i = 0;
     (function step() {
-      if (i >= pages.length) { done(); return; }
-      var page = pages[i];
-      if (!page.result) {
-        setBusy('渲染 ' + (i + 1) + ' / ' + pages.length);
-        try { page.result = buildFull(page); } catch (e) { page.result = null; }
-        page.thumb = null;
+      try {
+        if (i >= pages.length) { done(); return; }
+        var page = pages[i];
+        if (!page.result) {
+          setBusy('渲染 ' + (i + 1) + ' / ' + pages.length);
+          try { page.result = buildFull(page); } catch (e) { page.result = null; }
+          page.thumb = null;
+        }
+        i++;
+        setTimeout(step, 16);
+      } catch (e) {
+        setBusy(null);
+        done();
       }
-      i++;
-      setTimeout(step, 16);
     })();
   }
 
   function exportPdf() {
     if (!state.pages.length) { toast('先添加照片'); return; }
-    var failed = 0;
+    if (state.exporting) { toast('正在导出，稍等一下'); return; }
+    state.exporting = true;
+    var token = (state.exportToken = state.exportToken + 1);
+    var failedAt = [];
     setBusy('准备导出…');
     try {
       ensureResults(state.pages.slice(), function () {
+        // 导出途中用户又动了页库，这一批就作废
+        if (token !== state.exportToken) {
+          state.exporting = false;
+          setBusy(null);
+          return;
+        }
         var images = [];
         try {
-          state.pages.forEach(function (page) {
+          state.pages.forEach(function (page, index) {
             var c = page.result;
             if (!c) {
               try { c = buildFull(page); page.result = c; } catch (e) { c = null; }
             }
-            if (!c) { failed++; return; }
-            try { images.push(c.toDataURL('image/jpeg', 0.9)); } catch (e) { failed++; }
+            if (!c) { failedAt.push(index + 1); page.result = null; return; }
+            try { images.push(c.toDataURL('image/jpeg', 0.9)); } catch (e) { failedAt.push(index + 1); }
           });
         } finally {
+          state.exporting = false;
           setBusy(null);
         }
         if (!images.length) { toast('导出失败，重试一次'); return; }
-        if (failed) { toast('有 ' + failed + ' 页渲染失败，已跳过'); }
+        if (failedAt.length) { toast('第 ' + failedAt.join('、') + ' 页渲染失败，已跳过'); }
         post('export', { images: images, name: defaultName() });
       });
     } catch (e) {
+      state.exporting = false;
       setBusy(null);
       toast('导出失败，重试一次');
     }

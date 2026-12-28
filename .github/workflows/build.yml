@@ -15,6 +15,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+
+      - name: Test scanner (JS core)
+        run: |
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund jsdom@25
+          node tests/scanner.pixel.test.js
+          node tests/scanner.dom.test.js
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

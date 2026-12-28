@@ -40,10 +40,19 @@ enum ScanImage {
 struct CameraPicker: UIViewControllerRepresentable {
     var onImages: ([UIImage]) -> Void
     var onCancel: () -> Void
+    var onError: (String) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
-        picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            picker.sourceType = .camera
+        } else {
+            // 没相机就退回相册，同时明确告诉用户为什么
+            picker.sourceType = .photoLibrary
+            picker.mediaTypes = ["public.image"]
+            let hint = "这台设备没有可用的相机，改成从相册选了"
+            DispatchQueue.main.async { onError(hint) }
+        }
         picker.delegate = context.coordinator
         return picker
     }
@@ -76,6 +85,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 struct LibraryPicker: UIViewControllerRepresentable {
     var onImages: ([UIImage]) -> Void
     var onCancel: () -> Void
+    var onError: (String) -> Void
 
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var config = PHPickerConfiguration(photoLibrary: .shared())
@@ -106,26 +116,41 @@ struct LibraryPicker: UIViewControllerRepresentable {
             let lock = NSLock()
             // 按用户选择的顺序占位，异步回来的先后不会打乱页序
             var slots = [UIImage?](repeating: nil, count: results.count)
+            var failure: String?
 
             for (index, result) in results.enumerated() {
-                guard result.itemProvider.canLoadObject(ofClass: UIImage.self) else { continue }
+                guard result.itemProvider.canLoadObject(ofClass: UIImage.self) else {
+                    lock.lock()
+                    failure = failure ?? "选的照片格式不支持（比如 iCloud 里还没下载完的 HEIC）"
+                    lock.unlock()
+                    continue
+                }
                 group.enter()
-                result.itemProvider.loadObject(ofClass: UIImage.self) { object, _ in
+                result.itemProvider.loadObject(ofClass: UIImage.self) { object, error in
+                    lock.lock()
                     if let image = object as? UIImage {
-                        lock.lock()
                         slots[index] = image
-                        lock.unlock()
+                    } else if failure == nil {
+                        failure = error?.localizedDescription ?? "这张照片读不出来"
                     }
+                    lock.unlock()
                     group.leave()
                 }
             }
 
             group.notify(queue: .main) {
                 let images = slots.compactMap { $0 }
-                if images.isEmpty {
+                let missing = slots.count - images.count
+                if !images.isEmpty {
+                    if missing > 0 {
+                        self.parent.onError("有 \(missing) 张照片没读到：\(failure ?? "格式不支持")")
+                    }
+                    self.parent.onImages(images)
+                } else if missing > 0 {
+                    self.parent.onError("照片都没读出来：\(failure ?? "格式不支持")")
                     self.parent.onCancel()
                 } else {
-                    self.parent.onImages(images)
+                    self.parent.onCancel()
                 }
             }
         }

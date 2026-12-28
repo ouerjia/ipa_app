@@ -16,6 +16,8 @@ struct GifView: View {
     @State private var output: GifMaker.Output?
     @State private var errorText: String?
     @State private var savedTip: String?
+    /// 每轮转换换一个序号，旧任务回来时对不上号就丢掉
+    @State private var jobToken = UUID()
 
     private var end: Double { min((info?.duration ?? 0), start + max(0.3, length)) }
 
@@ -55,13 +57,21 @@ struct GifView: View {
             fps = Double(settings.defaultFps)
             width = Double(settings.defaultWidth)
         }
+        .onDisappear {
+            // 离开页面：正在跑的转换作废，回来不再写旧结果
+            jobToken = UUID()
+            busy = false
+        }
     }
 
     private func load(_ url: URL) async {
         errorText = nil
         output = nil
+        let token = UUID()
+        jobToken = token
         busy = true
         let probed = await GifMaker.probe(url)
+        guard jobToken == token else { return }
         busy = false
         guard let probed else {
             errorText = "读不到这个视频，换一个试试"
@@ -221,10 +231,12 @@ struct GifView: View {
     }
 
     private func render() async {
-        guard let videoURL else { return }
+        guard let videoURL, !busy else { return }
         errorText = nil
         output = nil
         savedTip = nil
+        let token = UUID()
+        jobToken = token
         busy = true
         progress = 0
         do {
@@ -233,13 +245,17 @@ struct GifView: View {
                                                  end: end,
                                                  fps: Int(fps),
                                                  targetWidth: width) { value in
-                DispatchQueue.main.async { progress = value }
+                DispatchQueue.main.async {
+                    if jobToken == token { progress = value }
+                }
             }
+            guard jobToken == token else { return }
             output = result
         } catch {
+            guard jobToken == token else { return }
             errorText = error.localizedDescription
         }
-        busy = false
+        if jobToken == token { busy = false }
     }
 
     private func saveToLibrary(_ url: URL) {
