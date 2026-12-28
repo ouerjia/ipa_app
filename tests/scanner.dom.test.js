@@ -55,10 +55,12 @@ const visible = (id) => !$(id).classList.contains('hidden');
 
 (async function run() {
   ok('初始空态可见', visible('empty'));
-  ok('导出按钮初始可用（点击会提示）', !!$('exportBtn'));
+  ok('列表页顶部有虚线加图框', visible('dropZone') || !!$('dropZone'));
+  ok('列表页不再有底部按钮条', !$('addBtn') && !$('listActions'));
+  ok('导出按钮留在编辑页底部', !!$('exportBtn') && !!$('editBar'));
 
-  click($('addBtn'));
-  ok('点添加照片会请原生层出面（走中文拍照/相册菜单）', messages.some((m) => m.type === 'pick'));
+  click($('dropZone'));
+  ok('点虚线框会请原生层出面（走中文拍照/相册菜单）', messages.some((m) => m.type === 'pick'));
   // 模拟用户选图
   const input = $('fileInput');
   const file = { name: 'a.jpg', type: 'image/jpeg' };
@@ -68,6 +70,7 @@ const visible = (id) => !$(id).classList.contains('hidden');
 
   ok('添加后生成 1 张页面卡', doc.querySelectorAll('.card').length === 1, 'cards=' + doc.querySelectorAll('.card').length);
   ok('空态已隐藏', !visible('empty'));
+  ok('有页面时虚线框还在（方便继续加）', !!$('dropZone'));
 
   // 打开编辑
   click(doc.querySelector('.card'));
@@ -146,7 +149,10 @@ const visible = (id) => !$(id).classList.contains('hidden');
   click(Array.prototype.find.call(menuButtons, (b) => b.className === 'cancel'));
   ok('菜单可取消', !$('sheet'));
 
-  // 导出
+  // 导出：从列表点进编辑页，按钮在编辑页底部
+  click(doc.querySelector('.card'));
+  await sleep(40);
+  ok('编辑页底部有导出按钮', visible('editView') && !!$('exportBtn'));
   click($('exportBtn'));
   await sleep(400);
   const exp = messages.find((m) => m.type === 'export');
@@ -154,6 +160,9 @@ const visible = (id) => !$(id).classList.contains('hidden');
   ok('导出包含 1 张图', exp && exp.images && exp.images.length === 1);
   ok('导出图片为 dataURL', exp && /^data:image\/jpeg;base64,/.test(exp.images[0]));
   ok('导出文件名带扫描前缀', exp && exp.name && exp.name.indexOf('扫描-') === 0, exp && exp.name);
+
+  click($('backBtn'));
+  await sleep(40);
 
   // 再删一页，确认列表回到空态
   click(doc.querySelector('.card .more'));

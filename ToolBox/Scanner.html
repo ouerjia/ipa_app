@@ -27,6 +27,7 @@
   #empty b { color:#dfe3ee; font-size:14px; display:block; margin-bottom:4px; }
 
   #grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+  #listHint { margin:2px 6px 8px; font-size:11px; color:#7f879b; text-align:center; }
   .card { position:relative; border-radius:14px; overflow:hidden; background:#16171d;
     aspect-ratio:3/4; }
   .card canvas { width:100%; height:100%; object-fit:cover; display:block; }
@@ -38,8 +39,16 @@
     background:rgba(0,0,0,.55); border:0; color:#fff; font-size:15px; line-height:1; }
 
   #listView { display:flex; flex-direction:column; }
-  #listActions { display:flex; gap:10px; margin-top:auto; padding:10px 0 8px;
-    position:sticky; bottom:0; background:linear-gradient(180deg,rgba(11,12,16,0),#0b0c10 38%); }
+  .dropzone { width:100%; display:flex; flex-direction:column; align-items:center; gap:6px;
+    margin:14px 0 4px; padding:26px 16px; border:1.5px dashed #303646; border-radius:16px;
+    background:rgba(24,26,33,.55); color:#b9c0d2; font-family:inherit; }
+  .dropzone:active { background:rgba(35,38,48,.7); border-color:#3f6fe6; }
+  .dropzone .dz-plus { width:34px; height:34px; border-radius:17px; background:var(--accent-soft);
+    color:#8fb0ff; font-size:19px; line-height:34px; text-align:center; }
+  .dropzone .dz-title { font-size:14px; font-weight:600; color:#dfe3ee; }
+  .dropzone .dz-sub { font-size:11px; color:#7f879b; }
+  #editBar { flex:0 0 auto; padding:8px 14px 10px; background:#101116; border-top:1px solid #1e202a; }
+  #editBar .btn { width:100%; }
   .btn { flex:1; height:46px; border:0; border-radius:13px; font-size:14px; font-weight:600;
     font-family:inherit; color:#fff; background:linear-gradient(135deg,#3f6fe6,#1f3fa8); }
   .btn.ghost { background:var(--accent-soft); color:#8fb0ff; }
@@ -96,15 +105,17 @@
   </header>
 
   <main id="listView">
+    <button id="dropZone" class="dropzone">
+      <span class="dz-plus">＋</span>
+      <span class="dz-title">添加图片或拍照</span>
+      <span class="dz-sub">点一下，选相册里的图片，或直接拍一张</span>
+    </button>
     <div id="empty">
       <b>还没有页面</b>
-      点下面「添加照片」，从相册选或直接拍一张。自动找边后可以再手动校正四角；页面会留在本机，下次进来还在，可随时删页或改参数。
+      点上面的虚线框加一张。自动找边后可以再手动校正四角；页面会留在本机，下次进来还在，可随时删页或改参数。
     </div>
     <div id="grid"></div>
-    <div id="listActions">
-      <button class="btn ghost" id="addBtn">添加照片</button>
-      <button class="btn" id="exportBtn">导出 PDF</button>
-    </div>
+    <div id="listHint" class="hidden">点任意一页进入编辑，底部就能导出 PDF</div>
   </main>
 
   <section id="editView" class="hidden">
@@ -134,9 +145,10 @@
 
       <div class="row" style="margin:12px 0 2px">
         <button class="btn ghost" id="applyAllBtn">应用到全部</button>
-        <button class="btn" id="applyPageBtn">应用到本页</button>
+        <button class="btn ghost" id="applyPageBtn">应用到本页</button>
       </div>
     </div>
+    <div id="editBar"><button class="btn" id="exportBtn">导出 PDF</button></div>
   </section>
 </div>
 
@@ -845,6 +857,7 @@
     grid.innerHTML = '';
     $('empty').classList.toggle('hidden', state.pages.length > 0);
     $('exportBtn').disabled = state.pages.length === 0;
+    $('listHint').classList.toggle('hidden', state.pages.length === 0);
     state.pages.forEach(function (page, index) {
       var card = document.createElement('div');
       card.className = 'card';
@@ -1275,7 +1288,7 @@
   /* ---------- 事件绑定 ---------- */
 
   function bind() {
-    $('addBtn').addEventListener('click', function () {
+    $('dropZone').addEventListener('click', function () {
       if (hasBridge()) { post('pick', {}); return; }
       $('fileInput').click();
     });
