@@ -47,7 +47,6 @@ struct CameraPicker: UIViewControllerRepresentable {
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             picker.sourceType = .camera
         } else {
-            // 没相机就退回相册，同时明确告诉用户为什么
             picker.sourceType = .photoLibrary
             picker.mediaTypes = ["public.image"]
             let hint = "这台设备没有可用的相机，改成从相册选了"
@@ -114,7 +113,6 @@ struct LibraryPicker: UIViewControllerRepresentable {
 
             let group = DispatchGroup()
             let lock = NSLock()
-            // 按用户选择的顺序占位，异步回来的先后不会打乱页序
             var slots = [UIImage?](repeating: nil, count: results.count)
             var failure: String?
 

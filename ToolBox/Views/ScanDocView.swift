@@ -20,7 +20,6 @@ struct ScanDocView: View {
     @State private var lastImages: [UIImage] = []
     @StateObject private var webRef = ScanWebRef()
     @State private var askSource = false
-    /// 每次生成换序号，旧结果回来对不上号就丢掉
     @State private var jobToken = UUID()
 
     private let store = ScanStore.shared
@@ -76,7 +75,6 @@ struct ScanDocView: View {
                 }
             }
             .onDisappear {
-                // 离开扫描页：在跑的生成作废
                 jobToken = UUID()
                 busy = false
             }

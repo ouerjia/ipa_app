@@ -31,7 +31,6 @@ struct PdfView: View {
     @State private var errorText: String?
     @State private var tip: String?
     @State private var exportURL: URL?
-    /// 每次生成 / 导入都换一个新序号，回来的结果对不上号就丢掉，避免旧任务覆盖新状态
     @State private var jobToken = UUID()
 
     private let columns = [GridItem(.flexible(), spacing: 10),
@@ -75,7 +74,6 @@ struct PdfView: View {
                 .ignoresSafeArea()
         }
         .onDisappear {
-            // 离开页面就把在跑的活儿作废，回来不会看到上次的旧结果
             jobToken = UUID()
             busy = false
         }
@@ -309,7 +307,6 @@ struct PdfView: View {
                 outcome = .failure(error)
             }
             DispatchQueue.main.async {
-                // 页面已经关掉或者又发起了新任务：这次结果作废
                 guard jobToken == token else { return }
                 busy = false
                 switch outcome {
@@ -387,7 +384,6 @@ struct PdfView: View {
             tip = "名称没有变化"
             return
         }
-        // 别先删目标：目标已存在就提示换个名字，原文件保持不动
         if FileManager.default.fileExists(atPath: target.path) {
             tip = "已经有同名文件了，换个名字再试"
             return

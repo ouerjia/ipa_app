@@ -1,11 +1,6 @@
 import Foundation
 import UIKit
 
-/// 扫描页库：把每页的原始照片（压缩到 1800 px 的 JPEG）和编辑参数落到 App 沙盒，
-/// 下次进「文档扫描」自动带回，可继续改、也可单页删除。
-///
-/// 所有写操作都会返回一句人话错误（成功就是 nil），由上层弹提示，
-/// 避免磁盘满、权限异常时页面悄悄丢了却没人知道。
 final class ScanStore: ObservableObject {
     static let shared = ScanStore()
 
@@ -17,7 +12,6 @@ final class ScanStore: ObservableObject {
 
     @Published private(set) var pageCount: Int = 0
     @Published private(set) var bytes: Int = 0
-    /// 最近一次读盘/写盘的问题，设置页可展示
     @Published private(set) var lastIssue: String?
 
     private let folder: URL
@@ -42,7 +36,6 @@ final class ScanStore: ObservableObject {
 
     // MARK: 读
 
-    /// 重新读清单；返回错误提示（成功为 nil）
     @discardableResult
     func reload() -> String? {
         var issue: String?
@@ -56,7 +49,6 @@ final class ScanStore: ObservableObject {
                 lastIssue = nil
             }
             publishSizes()
-            // 有清单但图片丢了：清掉孤儿记录，避免列表点进去是空白
             if result.dropped > 0 {
                 writeManifest()
             }
@@ -64,14 +56,12 @@ final class ScanStore: ObservableObject {
         return issue
     }
 
-    /// 按存档顺序取出所有页（含图片地址）
     func storedPages() -> [Item] {
         io.sync { items }
     }
 
     // MARK: 写
 
-    /// 存一页（图 + 参数）。返回错误提示，成功为 nil
     @discardableResult
     func save(id: String, settings: String, imageData: Data?) -> String? {
         var issue: String?
@@ -150,7 +140,6 @@ final class ScanStore: ObservableObject {
         return issue
     }
 
-    /// 清空全部扫描缓存；返回错误提示（完全成功为 nil）
     @discardableResult
     func clear() -> String? {
         var issue: String?
@@ -169,11 +158,9 @@ final class ScanStore: ObservableObject {
                 }
             }
             items = []
-            // 清空后清单也跟着清掉，避免留下空壳
             do {
                 try FileManager.default.removeItem(at: manifestURL)
             } catch {
-                // 清单本来就不存在时也算成功
             }
             publishSizes()
             if failed > 0 {
@@ -214,7 +201,6 @@ final class ScanStore: ObservableObject {
         }
     }
 
-    /// 读清单：兼容旧版「纯数组」格式，校验字段、丢掉的记录数一并返回
     private static func readManifest(folder: URL) -> (items: [Item], issue: String?, dropped: Int) {
         let url = folder.appendingPathComponent("manifest.json")
         guard FileManager.default.fileExists(atPath: url.path) else {

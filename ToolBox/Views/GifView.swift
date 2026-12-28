@@ -16,7 +16,6 @@ struct GifView: View {
     @State private var output: GifMaker.Output?
     @State private var errorText: String?
     @State private var savedTip: String?
-    /// 每轮转换换一个序号，旧任务回来时对不上号就丢掉
     @State private var jobToken = UUID()
 
     private var end: Double { min((info?.duration ?? 0), start + max(0.3, length)) }
@@ -58,7 +57,6 @@ struct GifView: View {
             width = Double(settings.defaultWidth)
         }
         .onDisappear {
-            // 离开页面：正在跑的转换作废，回来不再写旧结果
             jobToken = UUID()
             busy = false
         }
