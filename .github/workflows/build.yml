@@ -23,7 +23,7 @@ jobs:
       - name: Test scanner (JS core)
         run: |
           npm init -y > /dev/null
-          npm install --no-audit --no-fund jsdom@25
+          npm install --no-audit --no-fund jsdom@31.3.0
           node tests/scanner.pixel.test.js
           node tests/scanner.dom.test.js
 
