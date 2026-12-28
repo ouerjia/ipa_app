@@ -210,6 +210,52 @@ const visible = (id) => !$(id).classList.contains('hidden');
     p.filter === 'enhance' && p.adjust.shadow >= 50 && p.adjust.whiten >= 50 && p.adjust.sharpen >= 20,
     JSON.stringify(p.adjust));
 
+  // ---- 重置要把四角也还原成自动找边 ----
+  window.__scanRestore({
+    id: 'pReset',
+    order: 0,
+    settings: JSON.stringify({
+      corners: [{ x: 0.1, y: 0.12 }, { x: 0.88, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.12, y: 0.92 }],
+      filter: 'bw',
+      adjust: { contrast: 40, shadow: 10 },
+      turns: 2,
+      flipped: true
+    }),
+    source: 'data:image/jpeg;base64,CCCC'
+  });
+  await sleep(80);
+  click(Array.prototype.find.call(doc.querySelectorAll('.card'), (c) => true));
+  await sleep(40);
+  const byId = (id) => window.__scanPeek().filter((p) => p.id === id)[0];
+  const peeked = byId('pReset');
+  ok('存档页带回了手调过的四角', peeked && peeked.corners[0].x === 0.1, peeked && JSON.stringify(peeked.corners));
+  click($('resetBtn'));
+  await sleep(150);
+  const after = byId('pReset');
+  ok('重置把四角还原成自动找边（不再是手调的 0.1/0.9）',
+    after && after.corners[0].x !== 0.1 && after.corners[0].x > 0.02 && after.filter === 'enhance'
+      && after.turns === 0 && !after.flipped,
+    after ? JSON.stringify({ c: after.corners[0], f: after.filter, t: after.turns }) : 'no page');
+  click($('backBtn'));
+  await sleep(40);
+
+  // ---- 单页渲染失败不能卡住导出 ----
+  const realToDataURL = window.HTMLCanvasElement.prototype.toDataURL;
+  let thrown = 0;
+  window.HTMLCanvasElement.prototype.toDataURL = function () {
+    if (thrown === 0) { thrown++; throw new Error('boom'); }
+    return realToDataURL.apply(this, arguments);
+  };
+  const beforeExport = messages.length;
+  click(doc.querySelector('.card'));
+  await sleep(40);
+  click($('exportBtn'));
+  await sleep(600);
+  window.HTMLCanvasElement.prototype.toDataURL = realToDataURL;
+  const exps = messages.slice(beforeExport).filter((m) => m.type === 'export');
+  ok('有一页渲染失败时导出仍继续（跳过坏页）', thrown > 0 && exps.length > 0, 'thrown=' + thrown + ' export=' + exps.length);
+  ok('渲染失败后忙碌遮罩已收起', !visible('busy'));
+
   console.log(fails ? 'FAILED ' + fails : 'ALL GREEN');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error('EXCEPTION', e); process.exit(1); });

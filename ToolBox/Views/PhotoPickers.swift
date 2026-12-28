@@ -104,15 +104,16 @@ struct LibraryPicker: UIViewControllerRepresentable {
 
             let group = DispatchGroup()
             let lock = NSLock()
-            var images: [UIImage] = []
+            // 按用户选择的顺序占位，异步回来的先后不会打乱页序
+            var slots = [UIImage?](repeating: nil, count: results.count)
 
-            for result in results {
+            for (index, result) in results.enumerated() {
                 guard result.itemProvider.canLoadObject(ofClass: UIImage.self) else { continue }
                 group.enter()
                 result.itemProvider.loadObject(ofClass: UIImage.self) { object, _ in
                     if let image = object as? UIImage {
                         lock.lock()
-                        images.append(image)
+                        slots[index] = image
                         lock.unlock()
                     }
                     group.leave()
@@ -120,6 +121,7 @@ struct LibraryPicker: UIViewControllerRepresentable {
             }
 
             group.notify(queue: .main) {
+                let images = slots.compactMap { $0 }
                 if images.isEmpty {
                     self.parent.onCancel()
                 } else {

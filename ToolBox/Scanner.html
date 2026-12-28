@@ -829,6 +829,12 @@
   }
   /* 调试用：控制台里可直接跑 window.__scanDetect(img) 看找到的四角 */
   window.__scanDetect = detectCorners;
+  /* 调试用：只读看一眼每页当前参数（不含图像） */
+  window.__scanPeek = function () {
+    return state.pages.map(function (p) {
+      return { id: p.id, corners: p.corners, filter: p.filter, turns: p.turns, flipped: p.flipped, adjust: p.adjust };
+    });
+  };
 
   /* 四角校验：面积够大、每条边够长、按 TL→TR→BR→BL 顺时针不退化 */
   function quadOk(q) {
@@ -1201,18 +1207,31 @@
 
   function exportPdf() {
     if (!state.pages.length) { toast('先添加照片'); return; }
+    var failed = 0;
     setBusy('准备导出…');
-    ensureResults(state.pages.slice(), function () {
-      var images = [];
-      state.pages.forEach(function (page) {
-        var c = page.result || buildFull(page);
-        page.result = c;
-        images.push(c.toDataURL('image/jpeg', 0.9));
+    try {
+      ensureResults(state.pages.slice(), function () {
+        var images = [];
+        try {
+          state.pages.forEach(function (page) {
+            var c = page.result;
+            if (!c) {
+              try { c = buildFull(page); page.result = c; } catch (e) { c = null; }
+            }
+            if (!c) { failed++; return; }
+            try { images.push(c.toDataURL('image/jpeg', 0.9)); } catch (e) { failed++; }
+          });
+        } finally {
+          setBusy(null);
+        }
+        if (!images.length) { toast('导出失败，重试一次'); return; }
+        if (failed) { toast('有 ' + failed + ' 页渲染失败，已跳过'); }
+        post('export', { images: images, name: defaultName() });
       });
+    } catch (e) {
       setBusy(null);
-      if (!images.length) { toast('导出失败，重试一次'); return; }
-      post('export', { images: images, name: defaultName() });
-    });
+      toast('导出失败，重试一次');
+    }
   }
 
   function defaultName() {
@@ -1381,11 +1400,13 @@
       page.adjust = Object.assign({}, DEFAULT_ADJUST);
       page.turns = 0;
       page.flipped = false;
+      page.corners = detectCorners(page.img);
       page.result = null;
+      page.thumb = null;
       syncControls();
       requestPreview();
       persistSoon(page);
-      toast('已重置');
+      toast('已重置，四角也回到自动找边');
     });
 
     window.addEventListener('resize', function () {
