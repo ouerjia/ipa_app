@@ -72,7 +72,7 @@ struct SettingsView: View {
                 HStack {
                     Text("版本")
                     Spacer()
-                    Text("2.4 (17)").foregroundStyle(.secondary)
+                    Text("2.5 (18)").foregroundStyle(.secondary)
                 }
                 Text("随身工具 · 文档扫描 / 图片转 PDF / 视频转 GIF / 节日日历")
                     .font(.system(size: 11))
